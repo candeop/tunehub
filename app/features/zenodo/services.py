@@ -160,7 +160,8 @@ class ZenodoService(BaseService):
             ],
             "keywords": (
                 ["uvlhub"] if not dataset.ds_meta_data.tags else dataset.ds_meta_data.tags.split(", ") + ["uvlhub"]
-            ),
+            )
+            + ([] if dataset.type == "uvl" else [dataset.type]),
             "access_right": "open",
             "license": "CC-BY-4.0",
         }
