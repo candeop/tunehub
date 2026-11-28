@@ -62,6 +62,27 @@ def extract_musicxml_metadata(file_path: str | Path) -> dict:
     }
 
 
+def _xml_tree(node: etree._Element) -> dict:
+    """Convert an XML element into a JSON-friendly tree for previews."""
+    tag = node.tag if isinstance(node.tag, str) else str(node.tag)
+    result = {"tag": tag, "attributes": dict(node.attrib), "children": []}
+    if node.text and node.text.strip():
+        result["text"] = node.text.strip()
+    for child in node:
+        result["children"].append(_xml_tree(child))
+    return result
+
+
+def build_musicxml_preview(file_path: str | Path) -> dict:
+    """Return extracted metadata, a compact XML tree and the pretty XML text."""
+    document = etree.parse(str(file_path), _safe_parser())
+    return {
+        "metadata": extract_musicxml_metadata(file_path),
+        "tree": _xml_tree(document.getroot()),
+        "xml": etree.tostring(document, pretty_print=True, encoding="unicode"),
+    }
+
+
 class MusicXMLValidator:
     """Callable adapter used by the dataset upload flow.
 

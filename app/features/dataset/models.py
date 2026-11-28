@@ -146,6 +146,11 @@ class BaseDataset(db.Model):
     def name(self):
         return self.ds_meta_data.title
 
+    @property
+    def type_label(self) -> str:
+        """Human-readable label of this dataset's registered type."""
+        return dataset_type_registry.get(self.type).label
+
     def files(self):
         return [file for item in self.feature_models for file in item.files]
 
