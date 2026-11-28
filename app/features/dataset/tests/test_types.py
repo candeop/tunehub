@@ -18,7 +18,7 @@ from app.features.dataset.models import (
     UVLDataset,
     UVLModel,
 )
-from app.features.dataset.registry import dataset_type_registry
+from app.features.dataset.registry import DatasetTypeRegistry, dataset_type_registry
 from app.features.featuremodel.models import FMMetaData
 
 
@@ -67,6 +67,38 @@ def test_model_constructors_default_to_type_appropriate_discriminators():
     assert UVLModel().type == "uvl"
     assert MusicXMLDataset().type == "musicxml"
     assert MusicXMLScore().type == "musicxml"
+
+
+@pytest.mark.unit
+def test_registry_can_be_configured_with_type_adapters():
+    registry = DatasetTypeRegistry()
+    registry.register(
+        "example",
+        dataset_model=UVLDataset,
+        item_model=UVLModel,
+        item_metadata_model=ItemMetaData,
+        file_extensions=(".uvl",),
+    )
+    updated = registry.configure(
+        "example",
+        label="Example",
+        form_class=object,
+        validator=lambda _: [],
+        preview_builder=lambda _: {},
+        search_fields=("filename", "title"),
+    )
+    assert updated is registry.get("example")
+    assert updated.label == "Example"
+    assert updated.form_class is object
+    assert registry.search_fields("example") == ("filename", "title")
+
+
+@pytest.mark.unit
+def test_registry_resolves_a_file_extension_to_its_type():
+    assert dataset_type_registry.type_for_extension(".uvl") == "uvl"
+    assert dataset_type_registry.type_for_extension(".musicxml") == "musicxml"
+    assert dataset_type_registry.type_for_extension(".UVL") == "uvl"
+    assert dataset_type_registry.type_for_extension(".pdf") is None
 
 
 @pytest.mark.repository
