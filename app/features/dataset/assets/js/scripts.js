@@ -221,10 +221,13 @@ var currentId = 0;
                                     });
                                 } else {
                                     response.json().then(data => {
-                                        console.error('Error: ' + data.message);
+                                        console.error('Error: ' + JSON.stringify(data));
                                         hide_loading();
 
-                                        write_upload_error(data.message);
+                                        const message = typeof data.message === 'string'
+                                            ? data.message
+                                            : JSON.stringify(data.message);
+                                        write_upload_error(message);
 
                                     });
                                 }

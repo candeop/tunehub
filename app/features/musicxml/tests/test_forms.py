@@ -1,6 +1,7 @@
 """Dataset-type selector and MusicXML item form tests."""
 
 import pytest
+from werkzeug.datastructures import MultiDict
 
 from app.features.dataset.forms import DataSetForm, MusicXMLScoreForm
 from app.features.dataset.registry import dataset_type_registry
@@ -22,7 +23,7 @@ def test_dataset_form_offers_both_types_and_defaults_to_uvl(test_app):
         assert choices["uvl"] == "UVL"
         assert choices["musicxml"] == "MusicXML"
         assert form.get_dataset_type() == "uvl"
-        assert len(form.get_item_forms("uvl")) == 1
+        assert form.get_item_forms("uvl") == []
 
 
 @pytest.mark.unit
@@ -31,6 +32,64 @@ def test_musicxml_score_form_uses_the_generic_filename_field(test_app):
         form = MusicXMLScoreForm(data={"filename": "score.musicxml", "title": "My score"})
         assert form.get_item_metadata()["filename"] == "score.musicxml"
         assert form.filename.data == "score.musicxml"
+
+
+@pytest.mark.unit
+def test_musicxml_submission_ignores_errors_from_the_inactive_uvl_list(test_app):
+    with test_app.test_request_context():
+        form = DataSetForm(
+            formdata=MultiDict(
+                {
+                    "title": "Score",
+                    "desc": "Description",
+                    "publication_type": "none",
+                    "dataset_type": "musicxml",
+                    "feature_models-0-uvl_filename": "",
+                    "musicxml_scores-0-filename": "score1.musicxml",
+                    "musicxml_scores-0-publication_type": "none",
+                }
+            )
+        )
+        assert form.validate() is True
+        assert form.errors == {}
+
+
+@pytest.mark.unit
+def test_uvl_submission_ignores_errors_from_the_inactive_musicxml_list(test_app):
+    with test_app.test_request_context():
+        form = DataSetForm(
+            formdata=MultiDict(
+                {
+                    "title": "UVL dataset",
+                    "desc": "Description",
+                    "publication_type": "none",
+                    "dataset_type": "uvl",
+                    "feature_models-0-uvl_filename": "model.uvl",
+                    "feature_models-0-publication_type": "none",
+                    "musicxml_scores-0-filename": "",
+                    "musicxml_scores-0-publication_type": "none",
+                }
+            )
+        )
+        assert form.validate() is True
+        assert form.errors == {}
+
+
+@pytest.mark.unit
+def test_submission_requires_an_item_of_the_selected_type(test_app):
+    with test_app.test_request_context():
+        form = DataSetForm(
+            formdata=MultiDict(
+                {
+                    "title": "Empty dataset",
+                    "desc": "Description",
+                    "publication_type": "none",
+                    "dataset_type": "musicxml",
+                }
+            )
+        )
+        assert form.validate() is False
+        assert form.errors["musicxml_scores"] == ["At least one item is required"]
 
 
 @pytest.mark.integration

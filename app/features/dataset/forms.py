@@ -117,7 +117,7 @@ class DataSetForm(FlaskForm):
         default="uvl",
         validators=[DataRequired()],
     )
-    feature_models = FieldList(FormField(FeatureModelForm), min_entries=1)
+    feature_models = FieldList(FormField(FeatureModelForm), min_entries=0)
     musicxml_scores = FieldList(FormField(MusicXMLScoreForm), min_entries=0)
 
     submit = SubmitField("Submit")
@@ -151,6 +151,25 @@ class DataSetForm(FlaskForm):
         """Selected dataset type, defaulting to UVL for legacy clients."""
         field = getattr(self, "dataset_type", None)
         return field.data if field and field.data else "uvl"
+
+    def validate(self, extra_validators=None) -> bool:
+        """Validate only the item list that matches the selected dataset type.
+
+        The two FieldLists are rendered by different parts of the upload UI,
+        so errors on the inactive list must not reject the submission. At
+        least one item of the active type is still required.
+        """
+        super().validate(extra_validators)
+        musicxml = self.get_dataset_type() == "musicxml"
+        selected = self.musicxml_scores if musicxml else self.feature_models
+        inactive = self.feature_models if musicxml else self.musicxml_scores
+
+        # WTForms rebuilds ``form.errors`` from each field on access, so the
+        # inactive field's own error list has to be cleared.
+        inactive.errors = []
+        if not selected.entries:
+            selected.errors.append("At least one item is required")
+        return not self.errors
 
     def get_item_forms(self, dataset_type: str | None = None):
         """Item subforms for *dataset_type*.
