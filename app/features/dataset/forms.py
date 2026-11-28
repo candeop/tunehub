@@ -3,6 +3,7 @@ from wtforms import FieldList, FormField, SelectField, StringField, SubmitField,
 from wtforms.validators import URL, DataRequired, Optional
 
 from app.features.dataset.models import PublicationType
+from app.features.dataset.registry import dataset_type_registry
 
 
 class AuthorForm(FlaskForm):
@@ -61,6 +62,43 @@ class FeatureModelForm(FlaskForm):
     get_item_metadata = get_fmmetadata
 
 
+class MusicXMLScoreForm(FlaskForm):
+    """Item form for MusicXML scores.
+
+    Extracted metadata (title, description, composers) is filled in by the
+    service when these fields are left empty, so everything here is optional
+    except the uploaded filename.
+    """
+
+    filename = StringField("MusicXML Filename", validators=[DataRequired()])
+    title = StringField("Title", validators=[Optional()])
+    desc = TextAreaField("Description", validators=[Optional()])
+    publication_type = SelectField(
+        "Publication type",
+        choices=[(pt.value, pt.name.replace("_", " ").title()) for pt in PublicationType],
+        validators=[Optional()],
+    )
+    publication_doi = StringField("Publication DOI", validators=[Optional(), URL()])
+    tags = StringField("Tags (separated by commas)")
+    authors = FieldList(FormField(AuthorForm))
+
+    class Meta:
+        csrf = False  # disable CSRF because is subform
+
+    def get_authors(self):
+        return [author.get_author() for author in self.authors]
+
+    def get_item_metadata(self):
+        return {
+            "filename": self.filename.data,
+            "title": self.title.data,
+            "description": self.desc.data,
+            "publication_type": self.publication_type.data,
+            "publication_doi": self.publication_doi.data,
+            "tags": self.tags.data,
+        }
+
+
 class DataSetForm(FlaskForm):
     title = StringField("Title", validators=[DataRequired()])
     desc = TextAreaField("Description", validators=[DataRequired()])
@@ -73,7 +111,14 @@ class DataSetForm(FlaskForm):
     dataset_doi = StringField("Dataset DOI", validators=[Optional(), URL()])
     tags = StringField("Tags (separated by commas)")
     authors = FieldList(FormField(AuthorForm))
+    dataset_type = SelectField(
+        "Dataset type",
+        choices=[(entry.name, entry.label) for entry in dataset_type_registry.all()],
+        default="uvl",
+        validators=[DataRequired()],
+    )
     feature_models = FieldList(FormField(FeatureModelForm), min_entries=1)
+    musicxml_scores = FieldList(FormField(MusicXMLScoreForm), min_entries=0)
 
     submit = SubmitField("Submit")
 
@@ -117,3 +162,6 @@ class DataSetForm(FlaskForm):
         if dataset_type == "musicxml":
             return list(getattr(self, "musicxml_scores", []))
         return list(self.feature_models)
+
+
+dataset_type_registry.configure("uvl", form_class=FeatureModelForm)
