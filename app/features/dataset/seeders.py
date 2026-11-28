@@ -11,11 +11,14 @@ from app.features.dataset.models import (
     DSMetaData,
     DSMetrics,
     ItemMetaData,
+    MusicXMLDataset,
+    MusicXMLScore,
     PublicationType,
     UVLDataset,
     UVLModel,
 )
 from app.features.hubfile.models import Hubfile
+from app.features.musicxml.services import extract_musicxml_metadata
 
 
 class DataSetSeeder(BaseSeeder):
@@ -129,3 +132,73 @@ class DataSetSeeder(BaseSeeder):
                 item_id=item.id,
             )
             self.seed([uvl_file])
+
+        # One MusicXML dataset with two scores, mirroring the UVL seed data.
+        musicxml_ds_meta = self.seed(
+            [
+                DSMetaData(
+                    deposition_id=100,
+                    title="Sample MusicXML dataset",
+                    description="Description for the seeded MusicXML dataset",
+                    publication_type=PublicationType.DATA_MANAGEMENT_PLAN,
+                    publication_doi="10.1234/musicxml",
+                    dataset_doi="10.1234/musicxml",
+                    tags="musicxml",
+                    ds_metrics_id=seeded_ds_metrics.id,
+                )
+            ]
+        )[0]
+        self.seed([Author(name="MusicXML Author", ds_meta_data_id=musicxml_ds_meta.id)])
+
+        musicxml_dataset = self.seed(
+            [
+                MusicXMLDataset(
+                    user_id=user2.id,
+                    ds_meta_data_id=musicxml_ds_meta.id,
+                    created_at=datetime.now(timezone.utc),
+                )
+            ]
+        )[0]
+
+        examples_dir = os.path.join(
+            os.getenv("WORKING_DIR", ""), "app", "features", "musicxml", "examples"
+        )
+        for i, file_name in enumerate(("score1.musicxml", "score2.musicxml"), start=1):
+            source = os.path.join(examples_dir, file_name)
+            extracted = extract_musicxml_metadata(source)
+            score_meta = self.seed(
+                [
+                    ItemMetaData(
+                        filename=file_name,
+                        title=extracted["title"],
+                        description=extracted["description"] or f"MusicXML score {i}",
+                        publication_type=PublicationType.SOFTWARE_DOCUMENTATION,
+                        publication_doi=f"10.1234/score{i}",
+                        tags="musicxml",
+                        musicxml_metadata=extracted,
+                    )
+                ]
+            )[0]
+            for composer in extracted["composers"]:
+                self.seed([Author(name=composer, item_meta_data_id=score_meta.id)])
+
+            score = self.seed(
+                [MusicXMLScore(data_set_id=musicxml_dataset.id, item_meta_data_id=score_meta.id)]
+            )[0]
+
+            dest_folder = os.path.join(
+                os.getenv("WORKING_DIR", ""), "uploads", f"user_{user2.id}", f"dataset_{musicxml_dataset.id}"
+            )
+            os.makedirs(dest_folder, exist_ok=True)
+            shutil.copy(source, dest_folder)
+            file_path = os.path.join(dest_folder, file_name)
+            self.seed(
+                [
+                    Hubfile(
+                        name=file_name,
+                        checksum=f"musicxml-checksum{i}",
+                        size=os.path.getsize(file_path),
+                        item_id=score.id,
+                    )
+                ]
+            )
