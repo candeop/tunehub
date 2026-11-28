@@ -20,4 +20,5 @@ def init_feature(app: Flask) -> None:
         validator=MusicXMLValidator(),
         metadata_extractor=extract_musicxml_metadata,
         preview_builder=build_musicxml_preview,
+        search_fields=("musicxml_metadata",),
     )

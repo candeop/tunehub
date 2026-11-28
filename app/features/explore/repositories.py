@@ -2,7 +2,7 @@ import re
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import or_
+from sqlalchemy import cast, or_, String
 
 from app.features.dataset.models import (
     Author,
@@ -12,6 +12,7 @@ from app.features.dataset.models import (
     ItemMetaData,
     PublicationType,
 )
+from app.features.dataset.registry import dataset_type_registry
 
 
 class ExploreRepository(BaseRepository):
@@ -36,6 +37,8 @@ class ExploreRepository(BaseRepository):
             filters.append(ItemMetaData.publication_doi.ilike(f"%{word}%"))
             filters.append(ItemMetaData.tags.ilike(f"%{word}%"))
             filters.append(DSMetaData.tags.ilike(f"%{word}%"))
+            if "musicxml_metadata" in dataset_type_registry.search_fields("musicxml"):
+                filters.append(cast(ItemMetaData.musicxml_metadata, String).ilike(f"%{word}%"))
 
         datasets = (
             self.model.query.join(BaseDataset.ds_meta_data)
