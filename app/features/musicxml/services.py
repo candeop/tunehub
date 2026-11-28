@@ -26,6 +26,42 @@ def get_schema() -> etree.XMLSchema:
     return _SCHEMA
 
 
+def extract_musicxml_metadata(file_path: str | Path) -> dict:
+    """Extract the descriptive metadata we can infer from a MusicXML score.
+
+    The returned payload is stored in ``ItemMetaData.musicxml_metadata``. The
+    generic fields (``title``, ``description``, ``authors``) are only used as
+    defaults by the upload flow; values typed by the user win.
+    """
+    document = etree.parse(str(file_path), _safe_parser())
+
+    def first_text(xpath: str) -> str | None:
+        nodes = document.xpath(xpath)
+        return nodes[0].strip() if nodes else None
+
+    work_title = first_text("//work/work-title/text()")
+    movement_title = first_text("//movement-title/text()")
+    composers = [value.strip() for value in document.xpath('//identification/creator[@type="composer"]/text()')]
+    parts = [value.strip() for value in document.xpath("//part-list/score-part/part-name/text()")]
+
+    title = movement_title or work_title
+    description = title or "MusicXML score"
+    if parts:
+        description = f"{description} for {', '.join(parts)}"
+
+    return {
+        "title": title,
+        "description": description,
+        "work_title": work_title,
+        "movement_title": movement_title,
+        "composers": composers,
+        "parts": parts,
+        "rights": first_text("//identification/rights/text()"),
+        "software": first_text("//encoding/software/text()"),
+        "version": document.getroot().get("version"),
+    }
+
+
 class MusicXMLValidator:
     """Callable adapter used by the dataset upload flow.
 

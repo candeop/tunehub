@@ -133,6 +133,10 @@ class DataSetService(BaseService):
                     )
                     item_metadata.authors.append(author)
 
+                self._apply_extracted_item_metadata(
+                    item_metadata, item_form, filename, current_user, dataset_type
+                )
+
                 item = self.item_repository.create(
                     commit=False,
                     item_type=dataset_type,
@@ -157,6 +161,33 @@ class DataSetService(BaseService):
 
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
+
+    def _apply_extracted_item_metadata(self, item_metadata, item_form, filename, current_user, dataset_type):
+        """Fill empty item fields with type-specific extracted metadata.
+
+        User-supplied values always win; the extractor only supplies defaults
+        and stores its raw payload on the item metadata row.
+        """
+        extractor = dataset_type_registry.metadata_extractor(dataset_type)
+        if extractor is None:
+            return
+        extracted = extractor(os.path.join(current_user.temp_folder(), filename))
+
+        if not item_metadata.title:
+            item_metadata.title = extracted.get("title") or filename
+        if not item_metadata.description:
+            item_metadata.description = extracted.get("description") or f"Uploaded {dataset_type} file"
+        if not item_metadata.tags:
+            item_metadata.tags = dataset_type
+        item_metadata.musicxml_metadata = extracted
+
+        manual_authors = item_form.get_authors() if hasattr(item_form, "get_authors") else []
+        if not manual_authors:
+            for name in extracted.get("composers", []):
+                author = self.author_repository.create(
+                    commit=False, item_meta_data_id=item_metadata.id, name=name
+                )
+                item_metadata.authors.append(author)
 
     def save_temp_file(self, file, current_user, dataset_type: str = "uvl") -> dict:
         """Persist a temp upload for *dataset_type* after validating it.

@@ -27,6 +27,7 @@ class DatasetType:
     file_extensions: tuple[str, ...] = field(default_factory=tuple)
     form_class: type | None = None
     validator: object | None = None
+    metadata_extractor: object | None = None
     preview_builder: object | None = None
     search_fields: tuple[str, ...] = field(default_factory=tuple)
 
@@ -46,6 +47,7 @@ class DatasetTypeRegistry:
         file_extensions: tuple[str, ...] = (),
         form_class: type | None = None,
         validator: object | None = None,
+        metadata_extractor: object | None = None,
         preview_builder: object | None = None,
         search_fields: tuple[str, ...] = (),
     ) -> DatasetType:
@@ -60,6 +62,7 @@ class DatasetTypeRegistry:
             file_extensions=tuple(file_extensions),
             form_class=form_class,
             validator=validator,
+            metadata_extractor=metadata_extractor,
             preview_builder=preview_builder,
             search_fields=tuple(search_fields),
         )
@@ -68,7 +71,15 @@ class DatasetTypeRegistry:
 
     def configure(self, name: str, **fields) -> DatasetType:
         """Attach or replace adapters on an already registered type."""
-        known = {"label", "file_extensions", "form_class", "validator", "preview_builder", "search_fields"}
+        known = {
+            "label",
+            "file_extensions",
+            "form_class",
+            "validator",
+            "metadata_extractor",
+            "preview_builder",
+            "search_fields",
+        }
         unknown = set(fields) - known
         if unknown:
             raise ValueError(f"Unknown dataset type fields: {', '.join(sorted(unknown))}")
@@ -102,6 +113,9 @@ class DatasetTypeRegistry:
 
     def validator(self, name: str):
         return self.get(name).validator
+
+    def metadata_extractor(self, name: str):
+        return self.get(name).metadata_extractor
 
     def preview_builder(self, name: str):
         return self.get(name).preview_builder
