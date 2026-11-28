@@ -6,8 +6,15 @@ from dotenv import load_dotenv
 from splent_framework.seeders.BaseSeeder import BaseSeeder
 
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.dataset.models import (
+    Author,
+    DSMetaData,
+    DSMetrics,
+    ItemMetaData,
+    PublicationType,
+    UVLDataset,
+    UVLModel,
+)
 from app.features.hubfile.models import Hubfile
 
 
@@ -55,9 +62,9 @@ class DataSetSeeder(BaseSeeder):
         ]
         self.seed(authors)
 
-        # Create DataSet instances
+        # Create UVL dataset instances
         datasets = [
-            DataSet(
+            UVLDataset(
                 user_id=user1.id if i % 2 == 0 else user2.id,
                 ds_meta_data_id=seeded_ds_meta_data[i].id,
                 created_at=datetime.now(timezone.utc),
@@ -66,10 +73,10 @@ class DataSetSeeder(BaseSeeder):
         ]
         seeded_datasets = self.seed(datasets)
 
-        # Assume there are 12 UVL files, create corresponding FMMetaData and FeatureModel
-        fm_meta_data_list = [
-            FMMetaData(
-                uvl_filename=f"file{i+1}.uvl",
+        # Assume there are 12 UVL files, create corresponding metadata and items
+        item_meta_data_list = [
+            ItemMetaData(
+                filename=f"file{i+1}.uvl",
                 title=f"Feature Model {i+1}",
                 description=f"Description for feature model {i+1}",
                 publication_type=PublicationType.SOFTWARE_DOCUMENTATION,
@@ -79,34 +86,34 @@ class DataSetSeeder(BaseSeeder):
             )
             for i in range(12)
         ]
-        seeded_fm_meta_data = self.seed(fm_meta_data_list)
+        seeded_item_meta_data = self.seed(item_meta_data_list)
 
-        # Create Author instances and associate with FMMetaData
-        fm_authors = [
+        # Create Author instances and associate with item metadata
+        item_authors = [
             Author(
                 name=f"Author {i+5}",
                 affiliation=f"Affiliation {i+5}",
                 orcid=f"0000-0000-0000-000{i+5}",
-                fm_meta_data_id=seeded_fm_meta_data[i].id,
+                item_meta_data_id=seeded_item_meta_data[i].id,
             )
             for i in range(12)
         ]
-        self.seed(fm_authors)
+        self.seed(item_authors)
 
-        feature_models = [
-            FeatureModel(data_set_id=seeded_datasets[i // 3].id, fm_meta_data_id=seeded_fm_meta_data[i].id)
+        items = [
+            UVLModel(data_set_id=seeded_datasets[i // 3].id, item_meta_data_id=seeded_item_meta_data[i].id)
             for i in range(12)
         ]
-        seeded_feature_models = self.seed(feature_models)
+        seeded_items = self.seed(items)
 
-        # Create files, associate them with FeatureModels and copy files
+        # Create files, associate them with items and copy files
         load_dotenv()
         working_dir = os.getenv("WORKING_DIR", "")
         src_folder = os.path.join(working_dir, "app", "features", "dataset", "uvl_examples")
         for i in range(12):
             file_name = f"file{i+1}.uvl"
-            feature_model = seeded_feature_models[i]
-            dataset = next(ds for ds in seeded_datasets if ds.id == feature_model.data_set_id)
+            item = seeded_items[i]
+            dataset = next(ds for ds in seeded_datasets if ds.id == item.data_set_id)
             user_id = dataset.user_id
 
             dest_folder = os.path.join(working_dir, "uploads", f"user_{user_id}", f"dataset_{dataset.id}")
@@ -119,6 +126,6 @@ class DataSetSeeder(BaseSeeder):
                 name=file_name,
                 checksum=f"checksum{i+1}",
                 size=os.path.getsize(file_path),
-                feature_model_id=feature_model.id,
+                item_id=item.id,
             )
             self.seed([uvl_file])

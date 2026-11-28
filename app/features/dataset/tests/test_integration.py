@@ -230,4 +230,4 @@ def test_api_returns_a_single_dataset_or_404(test_client):
 
     missing = test_client.get(f"/api/v1/datasets/{dataset_id + 999}")
     assert missing.status_code == 404
-    assert missing.get_json()["message"] == "DataSet not found"
+    assert missing.get_json()["message"] == "BaseDataset not found"

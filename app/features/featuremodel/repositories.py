@@ -1,17 +1,12 @@
-from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import func
-
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.dataset.repositories import DatasetItemRepository, ItemMetaDataRepository
 
 
-class FeatureModelRepository(BaseRepository):
-    def __init__(self):
-        super().__init__(FeatureModel)
+class FeatureModelRepository(DatasetItemRepository):
+    """UVL-flavoured name for the generic dataset-item repository."""
 
     def count_feature_models(self) -> int:
-        return self.model.query.with_entities(func.count(self.model.id)).scalar() or 0
+        return self.count_items()
 
 
-class FMMetaDataRepository(BaseRepository):
-    def __init__(self):
-        super().__init__(FMMetaData)
+class FMMetaDataRepository(ItemMetaDataRepository):
+    """UVL-flavoured name for the generic item-metadata repository."""

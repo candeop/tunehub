@@ -3,8 +3,10 @@ from enum import Enum
 
 from flask import request
 from sqlalchemy import Enum as SQLAlchemyEnum
+from sqlalchemy.orm import synonym
 
 from app import db
+from app.features.dataset.registry import dataset_type_registry
 
 
 class PublicationType(Enum):
@@ -35,7 +37,11 @@ class Author(db.Model):
     affiliation = db.Column(db.String(120))
     orcid = db.Column(db.String(120))
     ds_meta_data_id = db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"))
-    fm_meta_data_id = db.Column(db.Integer, db.ForeignKey("fm_meta_data.id"))
+    item_meta_data_id = db.Column(db.Integer, db.ForeignKey("item_meta_data.id"))
+
+    # Backwards-compatible names from the UVL-only schema.
+    fm_meta_data_id = synonym("item_meta_data_id")
+    fm_metadata = synonym("item_metadata")
 
     def to_dict(self):
         return {"name": self.name, "affiliation": self.affiliation, "orcid": self.orcid}
@@ -64,21 +70,84 @@ class DSMetaData(db.Model):
     authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
 
 
-class DataSet(db.Model):
+class FMMetrics(db.Model):
+    """Metrics for UVL items.
+
+    Kept in the core model module so the ``ItemMetaData.fm_metrics`` relationship
+    always resolves, even when the UVL feature has not been imported yet. The
+    class is re-exported from ``featuremodel.models`` for backwards compatibility.
+    """
+
+    __tablename__ = "fm_metrics"
+    id = db.Column(db.Integer, primary_key=True)
+    solver = db.Column(db.Text)
+    not_solver = db.Column(db.Text)
+
+    def __repr__(self):
+        return f"FMMetrics<solver={self.solver}, not_solver={self.not_solver}>"
+
+
+class ItemMetaData(db.Model):
+    """Metadata shared by every dataset item, regardless of its type.
+
+    Type-specific columns live here for now (``uvl_version`` for UVL and
+    ``musicxml_metadata`` for MusicXML). This keeps the single-table polymorphic
+    design simple; if the type-specific payloads grow, they can be split into
+    joined tables without changing the public model API.
+    """
+
+    __tablename__ = "item_meta_data"
+    id = db.Column(db.Integer, primary_key=True)
+    filename = db.Column(db.String(120), nullable=False)
+    title = db.Column(db.String(120), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    publication_type = db.Column(SQLAlchemyEnum(PublicationType), nullable=False)
+    publication_doi = db.Column(db.String(120))
+    tags = db.Column(db.String(120))
+    uvl_version = db.Column(db.String(120))
+    musicxml_metadata = db.Column(db.JSON)
+    fm_metrics_id = db.Column(db.Integer, db.ForeignKey("fm_metrics.id"))
+    fm_metrics = db.relationship("FMMetrics", uselist=False, backref="fm_meta_data")
+    authors = db.relationship(
+        "Author",
+        backref="item_metadata",
+        lazy=True,
+        cascade="all, delete",
+        foreign_keys=[Author.item_meta_data_id],
+    )
+
+    # Backwards-compatible names from the UVL-only schema.
+    uvl_filename = synonym("filename")
+    feature_model = synonym("item")
+
+    def __repr__(self):
+        return f"FMMetaData<{self.title}>"
+
+
+class BaseDataset(db.Model):
+    """A dataset of items. ``type`` selects the concrete subclass."""
+
+    __tablename__ = "data_set"
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
 
     ds_meta_data_id = db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    type = db.Column(db.String(50), nullable=False, default="uvl")
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
-    feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
+    items = db.relationship("BaseDatasetItem", backref="data_set", lazy=True, cascade="all, delete")
+
+    # Backwards-compatible name from the UVL-only schema.
+    feature_models = synonym("items")
+
+    __mapper_args__ = {"polymorphic_on": type, "polymorphic_identity": "base"}
 
     def name(self):
         return self.ds_meta_data.title
 
     def files(self):
-        return [file for fm in self.feature_models for file in fm.files]
+        return [file for item in self.feature_models for file in item.files]
 
     def delete(self):
         db.session.delete(self)
@@ -93,10 +162,10 @@ class DataSet(db.Model):
         return None
 
     def get_files_count(self):
-        return sum(len(fm.files) for fm in self.feature_models)
+        return sum(len(item.files) for item in self.feature_models)
 
     def get_file_total_size(self):
-        return sum(file.size for fm in self.feature_models for file in fm.files)
+        return sum(file.size for item in self.feature_models for file in item.files)
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -112,6 +181,7 @@ class DataSet(db.Model):
         return {
             "title": self.ds_meta_data.title,
             "id": self.id,
+            "type": self.type,
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
             "description": self.ds_meta_data.description,
@@ -123,7 +193,7 @@ class DataSet(db.Model):
             "url": self.get_uvlhub_doi(),
             "download": f'{request.host_url.rstrip("/")}/dataset/download/{self.id}',
             "zenodo": self.get_zenodo_url(),
-            "files": [file.to_dict() for fm in self.feature_models for file in fm.files],
+            "files": [file.to_dict() for item in self.feature_models for file in item.files],
             "files_count": self.get_files_count(),
             "total_size_in_bytes": self.get_file_total_size(),
             "total_size_in_human_format": self.get_file_total_size_for_human(),
@@ -131,6 +201,60 @@ class DataSet(db.Model):
 
     def __repr__(self):
         return f"DataSet<{self.id}>"
+
+
+class UVLDataset(BaseDataset):
+    __mapper_args__ = {"polymorphic_identity": "uvl"}
+
+
+class MusicXMLDataset(BaseDataset):
+    __mapper_args__ = {"polymorphic_identity": "musicxml"}
+
+
+class BaseDatasetItem(db.Model):
+    """An item inside a dataset. ``type`` selects the concrete subclass."""
+
+    __tablename__ = "dataset_item"
+    id = db.Column(db.Integer, primary_key=True)
+    data_set_id = db.Column(db.Integer, db.ForeignKey("data_set.id"), nullable=False)
+    item_meta_data_id = db.Column(db.Integer, db.ForeignKey("item_meta_data.id"))
+    type = db.Column(db.String(50), nullable=False, default="uvl")
+
+    item_meta_data = db.relationship(
+        "ItemMetaData", uselist=False, backref="item", cascade="all, delete"
+    )
+    files = db.relationship("Hubfile", backref="item", lazy=True, cascade="all, delete")
+
+    # Backwards-compatible names from the UVL-only schema.
+    fm_meta_data_id = synonym("item_meta_data_id")
+    fm_meta_data = synonym("item_meta_data")
+
+    __mapper_args__ = {"polymorphic_on": type, "polymorphic_identity": "base"}
+
+    def __repr__(self):
+        return f"DatasetItem<{self.id}>"
+
+
+class UVLModel(BaseDatasetItem):
+    __mapper_args__ = {"polymorphic_identity": "uvl"}
+
+    def __repr__(self):
+        return f"FeatureModel<{self.id}>"
+
+
+class MusicXMLScore(BaseDatasetItem):
+    __mapper_args__ = {"polymorphic_identity": "musicxml"}
+
+    def __repr__(self):
+        return f"MusicXMLScore<{self.id}>"
+
+
+# ``DataSet`` used to be the only dataset model. Keep the name pointing at the
+# UVL subclass so existing imports and tests keep working unchanged.
+DataSet = UVLDataset
+
+# Legacy alias for code that still refers to the UVL item model.
+FeatureModel = UVLModel
 
 
 class DSDownloadRecord(db.Model):
@@ -164,3 +288,22 @@ class DOIMapping(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     dataset_doi_old = db.Column(db.String(120))
     dataset_doi_new = db.Column(db.String(120))
+
+
+dataset_type_registry.register(
+    "uvl",
+    dataset_model=UVLDataset,
+    item_model=UVLModel,
+    item_metadata_model=ItemMetaData,
+    label="UVL",
+    file_extensions=(".uvl",),
+)
+
+dataset_type_registry.register(
+    "musicxml",
+    dataset_model=MusicXMLDataset,
+    item_model=MusicXMLScore,
+    item_metadata_model=ItemMetaData,
+    label="MusicXML",
+    file_extensions=(".musicxml",),
+)
