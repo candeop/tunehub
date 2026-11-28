@@ -9,7 +9,7 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord
+from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, PublicationType
 from app.features.dataset.registry import dataset_type_registry
 from app.features.dataset.repositories import (
     AuthorRepository,
@@ -124,18 +124,43 @@ class DataSetService(BaseService):
             )
             for item_form in item_forms:
                 filename = item_form.filename.data
-                item_metadata = self.item_metadata_repository.create(
-                    commit=False, **item_form.get_item_metadata()
-                )
+                metadata_values = dict(item_form.get_item_metadata())
+
+                # Extract before inserting: the metadata columns are NOT NULL,
+                # so defaults must be filled before the first flush.
+                extractor = dataset_type_registry.metadata_extractor(dataset_type)
+                extracted = None
+                if extractor is not None:
+                    extracted = extractor(os.path.join(current_user.temp_folder(), filename))
+                    if not metadata_values.get("title"):
+                        metadata_values["title"] = extracted.get("title") or filename
+                    if not metadata_values.get("description"):
+                        metadata_values["description"] = extracted.get("description") or f"Uploaded {dataset_type} file"
+                    if not metadata_values.get("tags"):
+                        metadata_values["tags"] = dataset_type
+                    metadata_values["musicxml_metadata"] = extracted
+
+                if not metadata_values.get("title"):
+                    metadata_values["title"] = filename
+                if not metadata_values.get("description"):
+                    metadata_values["description"] = f"Uploaded {dataset_type} file"
+                if not metadata_values.get("publication_type"):
+                    metadata_values["publication_type"] = PublicationType.NONE.name
+
+                item_metadata = self.item_metadata_repository.create(commit=False, **metadata_values)
+
                 for author_data in item_form.get_authors():
                     author = self.author_repository.create(
                         commit=False, item_meta_data_id=item_metadata.id, **author_data
                     )
                     item_metadata.authors.append(author)
 
-                self._apply_extracted_item_metadata(
-                    item_metadata, item_form, filename, current_user, dataset_type
-                )
+                if extracted and not item_form.get_authors():
+                    for name in extracted.get("composers", []):
+                        author = self.author_repository.create(
+                            commit=False, item_meta_data_id=item_metadata.id, name=name
+                        )
+                        item_metadata.authors.append(author)
 
                 item = self.item_repository.create(
                     commit=False,
@@ -161,33 +186,6 @@ class DataSetService(BaseService):
 
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
-
-    def _apply_extracted_item_metadata(self, item_metadata, item_form, filename, current_user, dataset_type):
-        """Fill empty item fields with type-specific extracted metadata.
-
-        User-supplied values always win; the extractor only supplies defaults
-        and stores its raw payload on the item metadata row.
-        """
-        extractor = dataset_type_registry.metadata_extractor(dataset_type)
-        if extractor is None:
-            return
-        extracted = extractor(os.path.join(current_user.temp_folder(), filename))
-
-        if not item_metadata.title:
-            item_metadata.title = extracted.get("title") or filename
-        if not item_metadata.description:
-            item_metadata.description = extracted.get("description") or f"Uploaded {dataset_type} file"
-        if not item_metadata.tags:
-            item_metadata.tags = dataset_type
-        item_metadata.musicxml_metadata = extracted
-
-        manual_authors = item_form.get_authors() if hasattr(item_form, "get_authors") else []
-        if not manual_authors:
-            for name in extracted.get("composers", []):
-                author = self.author_repository.create(
-                    commit=False, item_meta_data_id=item_metadata.id, name=name
-                )
-                item_metadata.authors.append(author)
 
     def save_temp_file(self, file, current_user, dataset_type: str = "uvl") -> dict:
         """Persist a temp upload for *dataset_type* after validating it.

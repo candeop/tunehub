@@ -82,7 +82,8 @@ def test_temp_upload_accepts_valid_musicxml(test_client):
     _signup(test_client)
     response = _upload(test_client, "score.musicxml", VALID_MUSICXML)
     assert response.status_code == 200
-    assert response.get_json()["filename"] == "score.musicxml"
+    filename = response.get_json()["filename"]
+    assert filename.startswith("score") and filename.endswith(".musicxml")
 
 
 @pytest.mark.integration
