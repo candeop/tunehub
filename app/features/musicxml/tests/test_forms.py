@@ -92,6 +92,25 @@ def test_submission_requires_an_item_of_the_selected_type(test_app):
         assert form.errors["musicxml_scores"] == ["At least one item is required"]
 
 
+@pytest.mark.unit
+def test_musicxml_item_requires_the_filename_field_name(test_app):
+    with test_app.test_request_context():
+        form = DataSetForm(
+            formdata=MultiDict(
+                {
+                    "title": "Score",
+                    "desc": "Description",
+                    "publication_type": "none",
+                    "dataset_type": "musicxml",
+                    "musicxml_scores-0-uvl_filename": "score1.musicxml",
+                    "musicxml_scores-0-publication_type": "none",
+                }
+            )
+        )
+        assert form.validate() is False
+        assert form.errors["musicxml_scores"][0]["filename"] == ["This field is required."]
+
+
 @pytest.mark.integration
 def test_upload_page_exposes_the_dataset_type_selector(test_client):
     response = test_client.post(
