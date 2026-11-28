@@ -10,6 +10,7 @@ from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
 from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord
+from app.features.dataset.registry import dataset_type_registry
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -98,6 +99,7 @@ class DataSetService(BaseService):
         return self.dsviewrecord_repostory.total_dataset_views()
 
     def create_from_form(self, form, current_user) -> BaseDataset:
+        dataset_type = form.get_dataset_type() if hasattr(form, "get_dataset_type") else "uvl"
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",
             "affiliation": current_user.profile.affiliation,
@@ -110,12 +112,20 @@ class DataSetService(BaseService):
                 author = self.author_repository.create(commit=False, ds_meta_data_id=dsmetadata.id, **author_data)
                 dsmetadata.authors.append(author)
 
-            dataset = self.create(commit=False, user_id=current_user.id, ds_meta_data_id=dsmetadata.id)
+            dataset = self.create(
+                commit=False,
+                dataset_type=dataset_type,
+                user_id=current_user.id,
+                ds_meta_data_id=dsmetadata.id,
+            )
 
-            for item_form in form.feature_models:
-                filename = item_form.uvl_filename.data
+            item_forms = (
+                form.get_item_forms(dataset_type) if hasattr(form, "get_item_forms") else form.feature_models
+            )
+            for item_form in item_forms:
+                filename = item_form.filename.data
                 item_metadata = self.item_metadata_repository.create(
-                    commit=False, **item_form.get_fmmetadata()
+                    commit=False, **item_form.get_item_metadata()
                 )
                 for author_data in item_form.get_authors():
                     author = self.author_repository.create(
@@ -124,7 +134,10 @@ class DataSetService(BaseService):
                     item_metadata.authors.append(author)
 
                 item = self.item_repository.create(
-                    commit=False, data_set_id=dataset.id, item_meta_data_id=item_metadata.id
+                    commit=False,
+                    item_type=dataset_type,
+                    data_set_id=dataset.id,
+                    item_meta_data_id=item_metadata.id,
                 )
 
                 # Associated file for this dataset item.
@@ -145,13 +158,20 @@ class DataSetService(BaseService):
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
 
-    def save_temp_uvl(self, file, current_user) -> dict:
-        """Persist an uploaded UVL file under the current user's temp folder.
+    def save_temp_file(self, file, current_user, dataset_type: str = "uvl") -> dict:
+        """Persist a temp upload for *dataset_type* after validating it.
 
-        Disambiguates collisions by appending ``" (n)"`` until the name is
-        free. Returns a result dict the route turns into JSON.
+        The accepted extension is looked up in the type registry, so adding a
+        new dataset type does not require a new route. Collisions are
+        disambiguated by appending ``" (n)"`` to the filename.
         """
-        if not file or not file.filename.endswith(".uvl"):
+        try:
+            entry = dataset_type_registry.get(dataset_type)
+        except ValueError:
+            return {"status": "error", "code": 400, "message": "No valid file"}
+
+        extension = os.path.splitext(file.filename or "")[1].lower() if file else ""
+        if not file or dataset_type_registry.type_for_extension(extension) != dataset_type:
             return {"status": "error", "code": 400, "message": "No valid file"}
 
         temp_folder = current_user.temp_folder()
@@ -172,12 +192,22 @@ class DataSetService(BaseService):
         except Exception as exc:
             return {"status": "error", "code": 500, "message": str(exc)}
 
+        validator = entry.validator
+        if validator is not None:
+            errors = validator(target)
+            if errors:
+                os.remove(target)
+                return {"status": "error", "code": 400, "message": errors[0]}
+
         return {
             "status": "ok",
             "code": 200,
-            "message": "UVL uploaded and validated successfully",
+            "message": f"{entry.label} uploaded and validated successfully",
             "filename": filename,
         }
+
+    # Legacy name used by the original UVL-only upload endpoint/tests.
+    save_temp_uvl = save_temp_file
 
     def delete_temp_file(self, filename: str, current_user) -> dict:
         """Remove a previously-uploaded UVL from the user's temp folder."""

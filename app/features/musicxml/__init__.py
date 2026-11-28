@@ -1,0 +1,12 @@
+from flask import Flask
+from splent_framework.blueprints.base_blueprint import BaseBlueprint
+
+musicxml_bp = BaseBlueprint("musicxml", __name__, template_folder="templates")
+
+
+def init_feature(app: Flask) -> None:
+    """Attach the MusicXML adapters to the dataset type registry."""
+    from app.features.dataset.registry import dataset_type_registry
+    from app.features.musicxml.services import MusicXMLValidator
+
+    dataset_type_registry.configure("musicxml", validator=MusicXMLValidator())

@@ -42,6 +42,11 @@ class FeatureModelForm(FlaskForm):
     def get_authors(self):
         return [author.get_author() for author in self.authors]
 
+    @property
+    def filename(self):
+        """Generic alias used by the type-agnostic upload flow."""
+        return self.uvl_filename
+
     def get_fmmetadata(self):
         return {
             "uvl_filename": self.uvl_filename.data,
@@ -52,6 +57,8 @@ class FeatureModelForm(FlaskForm):
             "tags": self.tags.data,
             "uvl_version": self.version.data,
         }
+
+    get_item_metadata = get_fmmetadata
 
 
 class DataSetForm(FlaskForm):
@@ -94,3 +101,19 @@ class DataSetForm(FlaskForm):
 
     def get_feature_models(self):
         return [fm.get_feature_model() for fm in self.feature_models]
+
+    def get_dataset_type(self) -> str:
+        """Selected dataset type, defaulting to UVL for legacy clients."""
+        field = getattr(self, "dataset_type", None)
+        return field.data if field and field.data else "uvl"
+
+    def get_item_forms(self, dataset_type: str | None = None):
+        """Item subforms for *dataset_type*.
+
+        UVL keeps using ``feature_models``; MusicXML scores live in
+        ``musicxml_scores`` once that form is registered.
+        """
+        dataset_type = dataset_type or self.get_dataset_type()
+        if dataset_type == "musicxml":
+            return list(getattr(self, "musicxml_scores", []))
+        return list(self.feature_models)
