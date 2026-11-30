@@ -1,0 +1,103 @@
+# ----------------------------------------------------------------------------
+# Browser e2e gate: runs every Selenium test in app/features and tests/
+# against the real Docker Compose stack (web + MariaDB + nginx + Selenium).
+# Kept out of the 10-minute fast gate because it builds the stack and drives
+# a real browser. Runs on trunk pushes, nightly, and on demand.
+# ----------------------------------------------------------------------------
+
+name: Pytest E2E
+
+on:
+  push:
+    branches: [trunk]
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selenium:
+    name: Selenium (all features)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      PYTHONPATH: .
+      SELENIUM_BROWSER: chrome
+      # The browser runs in a container, so it must reach nginx by container
+      # name rather than localhost. The host runner reaches the grid on 4444.
+      SELENIUM_TARGET_URL: http://nginx_web_server_container
+      SELENIUM_GRID_URL: http://localhost:4444
+      MARIADB_HOSTNAME: 127.0.0.1
+      MARIADB_PORT: 3306
+      MARIADB_USER: uvlhubdb_user
+      MARIADB_PASSWORD: uvlhubdb_password
+      MARIADB_DATABASE: uvlhubdb
+      MARIADB_TEST_DATABASE: uvlhubdb_test
+      MARIADB_ROOT_PASSWORD: uvlhubdb_root_password
+      FLASK_ENV: development
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e ./rosemary
+
+      - name: Create .env for Docker Compose
+        run: |
+          cp .env.local.example .env
+          sed -i 's/^MARIADB_HOSTNAME=.*/MARIADB_HOSTNAME=mariadb_container/' .env
+          sed -i 's/^DOMAIN=.*/DOMAIN=localhost/' .env
+
+      - name: Start the development stack
+        run: docker compose -f docker/docker-compose.dev.yml up -d --build
+
+      - name: Wait for the app and Selenium Grid
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost/login >/dev/null 2>&1 \
+              && curl -fsS http://localhost:4444/wd/hub/status >/dev/null 2>&1; then
+              echo "Stack is ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Stack did not become ready in time"
+          docker compose -f docker/docker-compose.dev.yml ps
+          exit 1
+
+      - name: Run all Selenium e2e tests
+        run: |
+          set -o pipefail
+          PYTHONPATH=. pytest -m e2e 2>&1 | tee pytest-e2e.log
+
+      - name: Collect Docker logs on failure
+        if: failure()
+        run: docker compose -f docker/docker-compose.dev.yml logs --no-color > docker-compose.log
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            pytest-e2e.log
+            docker-compose.log
+          if-no-files-found: ignore
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f docker/docker-compose.dev.yml down -v
