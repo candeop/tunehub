@@ -32,11 +32,16 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 flake8-pyproject black isort
+          pip install flake8 flake8-pyproject black isort ruff==0.17.6
 
       # Step 4: Run flake8 for PEP8 linting
       - name: Lint with flake8
         run: flake8 app rosemary
+
+      # Ruff is configured to mirror the flake8 rules already in use, so it
+      # adds a fast second opinion without duplicating unrelated findings.
+      - name: Lint with Ruff
+        run: ruff check --select E,F,W --line-length 120 app rosemary
 
       # Step 5: Verify code formatting with Black
       - name: Check formatting with black
