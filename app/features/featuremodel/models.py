@@ -6,8 +6,8 @@ importable so existing code and tests do not need to change in lockstep.
 """
 
 from app.features.dataset.models import (
-    FMMetrics,
     FeatureModel,
+    FMMetrics,
     ItemMetaData,
     UVLDataset,
     UVLModel,

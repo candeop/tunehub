@@ -66,9 +66,7 @@ def _delete_created_dataset():
         db.session.delete(metadata)
         db.session.commit()
 
-        folder = os.path.join(
-            os.getenv("WORKING_DIR", ""), "uploads", f"user_{user_id}", f"dataset_{dataset_id}"
-        )
+        folder = os.path.join(os.getenv("WORKING_DIR", ""), "uploads", f"user_{user_id}", f"dataset_{dataset_id}")
         shutil.rmtree(folder, ignore_errors=True)
 
 

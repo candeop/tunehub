@@ -106,8 +106,8 @@ def test_repositories_create_and_load_typed_datasets_and_items(test_app, clean_d
     from app.features.auth.repositories import UserRepository
     from app.features.dataset.models import PublicationType
     from app.features.dataset.repositories import (
-        DataSetRepository,
         DatasetItemRepository,
+        DataSetRepository,
         DSMetaDataRepository,
         ItemMetaDataRepository,
     )
@@ -128,13 +128,9 @@ def test_repositories_create_and_load_typed_datasets_and_items(test_app, clean_d
     datasets = DataSetRepository()
     items = DatasetItemRepository()
     uvl_ds = datasets.create(user_id=user.id, ds_meta_data_id=ds_meta.id)
-    musicxml_ds = datasets.create(
-        dataset_type="musicxml", user_id=user.id, ds_meta_data_id=ds_meta.id
-    )
+    musicxml_ds = datasets.create(dataset_type="musicxml", user_id=user.id, ds_meta_data_id=ds_meta.id)
     uvl_item = items.create(data_set_id=uvl_ds.id, item_meta_data_id=item_meta.id)
-    score = items.create(
-        item_type="musicxml", data_set_id=musicxml_ds.id, item_meta_data_id=item_meta.id
-    )
+    score = items.create(item_type="musicxml", data_set_id=musicxml_ds.id, item_meta_data_id=item_meta.id)
 
     assert isinstance(uvl_ds, UVLDataset)
     assert isinstance(musicxml_ds, MusicXMLDataset)

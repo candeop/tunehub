@@ -63,9 +63,7 @@ def list_dataset():
 @login_required
 def upload():
     dataset_type = request.form.get("dataset_type", "uvl")
-    result = dataset_service.save_temp_file(
-        request.files.get("file"), current_user, dataset_type=dataset_type
-    )
+    result = dataset_service.save_temp_file(request.files.get("file"), current_user, dataset_type=dataset_type)
     payload = {"message": result["message"]}
     if "filename" in result:
         payload["filename"] = result["filename"]

@@ -23,11 +23,7 @@ class HubfileRepository(BaseRepository):
 
     def get_dataset_by_hubfile(self, hubfile: Hubfile) -> BaseDataset:
         return (
-            db.session.query(BaseDataset)
-            .join(BaseDatasetItem)
-            .join(Hubfile)
-            .filter(Hubfile.id == hubfile.id)
-            .first()
+            db.session.query(BaseDataset).join(BaseDatasetItem).join(Hubfile).filter(Hubfile.id == hubfile.id).first()
         )
 
 

@@ -106,7 +106,4 @@ class MusicXMLValidator:
             return [f"The MusicXML cannot be validated safely: {exc}"]
         if valid:
             return []
-        return [
-            f"The MusicXML does not conform to the schema: {error.message}"
-            for error in schema.error_log
-        ]
+        return [f"The MusicXML does not conform to the schema: {error.message}" for error in schema.error_log]

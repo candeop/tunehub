@@ -160,9 +160,7 @@ class DataSetSeeder(BaseSeeder):
             ]
         )[0]
 
-        examples_dir = os.path.join(
-            os.getenv("WORKING_DIR", ""), "app", "features", "musicxml", "examples"
-        )
+        examples_dir = os.path.join(os.getenv("WORKING_DIR", ""), "app", "features", "musicxml", "examples")
         for i, file_name in enumerate(("score1.musicxml", "score2.musicxml"), start=1):
             source = os.path.join(examples_dir, file_name)
             extracted = extract_musicxml_metadata(source)
@@ -182,9 +180,7 @@ class DataSetSeeder(BaseSeeder):
             for composer in extracted["composers"]:
                 self.seed([Author(name=composer, item_meta_data_id=score_meta.id)])
 
-            score = self.seed(
-                [MusicXMLScore(data_set_id=musicxml_dataset.id, item_meta_data_id=score_meta.id)]
-            )[0]
+            score = self.seed([MusicXMLScore(data_set_id=musicxml_dataset.id, item_meta_data_id=score_meta.id)])[0]
 
             dest_folder = os.path.join(
                 os.getenv("WORKING_DIR", ""), "uploads", f"user_{user2.id}", f"dataset_{musicxml_dataset.id}"

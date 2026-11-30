@@ -225,9 +225,7 @@ class BaseDatasetItem(db.Model):
     item_meta_data_id = db.Column(db.Integer, db.ForeignKey("item_meta_data.id"))
     type = db.Column(db.String(50), nullable=False, default="uvl")
 
-    item_meta_data = db.relationship(
-        "ItemMetaData", uselist=False, backref="item", cascade="all, delete"
-    )
+    item_meta_data = db.relationship("ItemMetaData", uselist=False, backref="item", cascade="all, delete")
     files = db.relationship("Hubfile", backref="item", lazy=True, cascade="all, delete")
 
     # Backwards-compatible names from the UVL-only schema.

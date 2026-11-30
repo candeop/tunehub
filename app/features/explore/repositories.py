@@ -2,7 +2,7 @@ import re
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import cast, or_, String
+from sqlalchemy import String, cast, or_
 
 from app.features.dataset.models import (
     Author,

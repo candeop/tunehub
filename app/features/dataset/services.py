@@ -13,8 +13,8 @@ from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, P
 from app.features.dataset.registry import dataset_type_registry
 from app.features.dataset.repositories import (
     AuthorRepository,
-    DataSetRepository,
     DatasetItemRepository,
+    DataSetRepository,
     DOIMappingRepository,
     DSDownloadRecordRepository,
     DSMetaDataRepository,
@@ -119,9 +119,7 @@ class DataSetService(BaseService):
                 ds_meta_data_id=dsmetadata.id,
             )
 
-            item_forms = (
-                form.get_item_forms(dataset_type) if hasattr(form, "get_item_forms") else form.feature_models
-            )
+            item_forms = form.get_item_forms(dataset_type) if hasattr(form, "get_item_forms") else form.feature_models
             for item_form in item_forms:
                 filename = item_form.filename.data
                 metadata_values = dict(item_form.get_item_metadata())
