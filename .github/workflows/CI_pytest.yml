@@ -8,8 +8,6 @@ name: Pytest
 
 on:
   push:
-  pull_request:
-    branches: [trunk, main]
 
 concurrency:
   group: pytest-${{ github.ref }}
