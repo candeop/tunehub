@@ -32,8 +32,6 @@ elastic-transport==9.2.1
 elasticsearch==9.3.0
 email-validator==2.3.0
 Faker==40.15.0
-flake8==7.3.0
-Flake8-pyproject==1.2.4
 flamapy==2.5.0
 flamapy-bdd==2.5.0
 flamapy-fm==2.5.0
