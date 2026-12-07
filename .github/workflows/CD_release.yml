@@ -1,0 +1,121 @@
+
+name: CD - Tune Hub
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+jobs:
+
+  # 1. Comprobar que la release ha superado CI
+  verify-ci:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Verify release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid semantic version"
+            exit 1
+          fi
+
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+
+      - name: Verify CI workflows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for workflow in CI_pytest.yml CI_lint.yml CI_commits.yml; do
+
+            result=$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push" \
+              --jq '.workflow_runs[0].conclusion')
+
+            if [[ "$result" != "success" ]]; then
+              echo "$workflow has not passed successfully"
+              exit 1
+            fi
+
+            echo "$workflow passed successfully"
+          done
+
+  # 2. Construir y publicar la imagen en GHCR
+  publish-image:
+    needs: verify-ci
+    runs-on: ubuntu-24.04
+
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish Docker image
+        id: publish
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          if docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "This version already exists"
+            exit 1
+          fi
+
+          docker build \
+            --platform linux/amd64 \
+            -t "$IMAGE:$TAG" \
+            -f docker/images/Dockerfile.render .
+
+          docker push "$IMAGE:$TAG"
+
+          DIGEST=$(docker inspect \
+            --format='{{index .RepoDigests 0}}' \
+            "$IMAGE:$TAG")
+
+          echo "image=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # 3. Desplegar la imagen en producción
+  deploy-production:
+    needs: [verify-ci, publish-image]
+    if: ${{ github.event_name == 'release' && !github.event.release.prerelease && needs.verify-ci.result == 'success' && needs.publish-image.result == 'success' }}
+    runs-on: ubuntu-24.04
+
+    environment: production
+
+    concurrency:
+      group: tunehub-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Deploy image to Render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE: ${{ needs.publish-image.outputs.image }}
+        run: |
+          curl --fail --silent --show-error \
+            --get \
+            --data-urlencode "imgURL=$IMAGE" \
+            "$RENDER_DEPLOY_HOOK"
