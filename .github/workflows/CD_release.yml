@@ -4,9 +4,6 @@ name: CD - Tune Hub
 on:
   release:
     types: [published]
-  push:
-    branches:
-      - cd-automatic-deploy
 
 permissions:
   contents: read
@@ -14,8 +11,10 @@ permissions:
   packages: write
 
 jobs:
+
+  # 1. Comprobar que la release ha superado CI
   verify-ci:
-    if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -54,9 +53,9 @@ jobs:
             echo "$workflow passed successfully"
           done
 
+  # 2. Construir y publicar la imagen en GHCR
   publish-image:
     needs: verify-ci
-    if: ${{ always() && !cancelled() && (needs.verify-ci.result == 'success' || github.event_name == 'push') }}
     runs-on: ubuntu-24.04
 
     outputs:
@@ -76,7 +75,7 @@ jobs:
       - name: Build and publish Docker image
         id: publish
         env:
-          TAG: ${{ github.event.release.tag_name || format('test-{0}', github.sha) }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
 
@@ -97,3 +96,26 @@ jobs:
             "$IMAGE:$TAG")
 
           echo "image=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # 3. Desplegar la imagen en producción
+  deploy-production:
+    needs: [verify-ci, publish-image]
+    if: ${{ github.event_name == 'release' && !github.event.release.prerelease && needs.verify-ci.result == 'success' && needs.publish-image.result == 'success' }}
+    runs-on: ubuntu-24.04
+
+    environment: production
+
+    concurrency:
+      group: tunehub-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Deploy image to Render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE: ${{ needs.publish-image.outputs.image }}
+        run: |
+          curl --fail --silent --show-error \
+            --get \
+            --data-urlencode "imgURL=$IMAGE" \
+            "$RENDER_DEPLOY_HOOK"
