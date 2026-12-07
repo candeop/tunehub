@@ -26,11 +26,6 @@ jobs:
 
     env:
       PYTHONPATH: .
-      SELENIUM_BROWSER: chrome
-      # The browser runs in a container, so it must reach nginx by container
-      # name rather than localhost. The host runner reaches the grid on 4444.
-      SELENIUM_TARGET_URL: http://nginx_web_server_container
-      SELENIUM_GRID_URL: http://localhost:4444
       MARIADB_HOSTNAME: 127.0.0.1
       MARIADB_PORT: 3306
       MARIADB_USER: uvlhubdb_user
@@ -79,10 +74,18 @@ jobs:
           docker compose -f docker/docker-compose.dev.yml ps
           exit 1
 
+      # Run the tests inside the web container, not on the host runner: the
+      # container writes app.log through the bind mount as root, so a host-side
+      # pytest would hit a PermissionError while importing the app. Setting
+      # WORKING_DIR also lets tests/selenium_support.py default the grid and
+      # target URLs to the compose container names.
       - name: Run all Selenium e2e tests
         run: |
           set -o pipefail
-          PYTHONPATH=. pytest -m e2e 2>&1 | tee pytest-e2e.log
+          docker compose -f docker/docker-compose.dev.yml exec -T \
+            -e WORKING_DIR=/workspace/ \
+            -e SELENIUM_BROWSER=chrome \
+            web pytest -m e2e 2>&1 | tee pytest-e2e.log
 
       - name: Collect Docker logs on failure
         if: failure()
