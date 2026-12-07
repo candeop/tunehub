@@ -24,9 +24,12 @@ SEEDED_DATASET_TITLES = {
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    "Sample MusicXML dataset",
 }
-SEEDED_DATASET_COUNT = 4
-SEEDED_FEATURE_MODEL_COUNT = 12
+SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
+# The landing counter aggregates every dataset item: 12 UVL feature models plus
+# the two MusicXML scores of the seeded MusicXML dataset.
+SEEDED_FEATURE_MODEL_COUNT = 14
 LATEST_DATASETS_SHOWN = 5
 
 # The statistics card carries no id, so anchor on its heading instead of on a
