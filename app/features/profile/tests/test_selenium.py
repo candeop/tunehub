@@ -80,7 +80,9 @@ def _submit_when_settled(driver):
     """
     WebDriverWait(driver, 15).until(lambda d: d.execute_script("return document.readyState") == "complete")
     button = driver.find_element(By.ID, "submit")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+    # The theme animates scrolling, so the button is still moving when a plain
+    # click is attempted. Pin the layout with an instant scroll first.
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", button)
     button.click()
 
 
