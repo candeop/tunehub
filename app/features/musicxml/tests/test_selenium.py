@@ -31,6 +31,14 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "score1.musicxml"
 LOGGED_IN = (By.CSS_SELECTOR, 'a[href="/logout"]')
 
 
+def _scroll_into_view(driver, element):
+    """Bring ``element`` into view without the theme's smooth animation."""
+    driver.execute_script(
+        "arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});",
+        element,
+    )
+
+
 def _delete_created_dataset():
     """Remove the dataset and files created by this test from the dev DB."""
     from app import create_app, db
@@ -86,9 +94,11 @@ def test_upload_musicxml_example_through_the_browser():
         driver.find_element(By.NAME, "title").send_keys(TITLE)
         driver.find_element(By.CSS_SELECTOR, 'textarea[name="desc"]').send_keys(DESCRIPTION)
 
-        # Dropzone's hidden file input is the same control a drag-and-drop
-        # upload uses.
-        dropzone_input = driver.find_element(By.CSS_SELECTOR, "#myDropzone input[type=file]")
+        # Dropzone appends its hidden file input to <body>, not to the form, so
+        # target the class it gives that input rather than a child selector.
+        dropzone_input = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
+        )
         dropzone_input.send_keys(str(EXAMPLE))
 
         hidden = WebDriverWait(driver, 30).until(
@@ -96,8 +106,16 @@ def test_upload_musicxml_example_through_the_browser():
         )
         assert hidden.get_attribute("value").endswith(".musicxml")
 
-        driver.find_element(By.ID, "agreeCheckbox").click()
-        driver.find_element(By.ID, "upload_button").click()
+        # The theme scrolls smoothly, so a plain click can land beside a control
+        # that is still moving. Pin the layout first.
+        agree_checkbox = driver.find_element(By.ID, "agreeCheckbox")
+        _scroll_into_view(driver, agree_checkbox)
+        agree_checkbox.click()
+
+        upload_button = driver.find_element(By.ID, "upload_button")
+        WebDriverWait(driver, 15).until(lambda _: upload_button.is_enabled())
+        _scroll_into_view(driver, upload_button)
+        upload_button.click()
 
         WebDriverWait(driver, 30).until(EC.url_contains("/dataset/list"))
         assert TITLE in driver.find_element(By.TAG_NAME, "body").text
