@@ -84,6 +84,7 @@ pillow==12.2.0
 platformdirs==4.9.6
 pluggy==1.6.0
 ply==3.10
+pre-commit==4.7.0
 psutil==6.1.1
 pyasn1==0.6.3
 pycodestyle==2.14.0
