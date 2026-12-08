@@ -33,7 +33,7 @@ jobs:
           pip install black==26.3.1 isort==8.0.1 ruff==0.17.6 pre-commit==4.7.0
 
       # Step 4: Run the exact hooks developers run locally (ruff, black and
-      # isort on app/ and rosemary/), using .pre-commit-config.yaml as the
-      # single source of truth for the checks and their file filters.
+      # isort on app/, fakenodo/ and rosemary/), using .pre-commit-config.yaml
+      # as the single source of truth for the checks and their file filters.
       - name: Run pre-commit hooks
         run: pre-commit run --all-files --show-diff-on-failure
