@@ -126,10 +126,10 @@ jobs:
       - name: Upgrade to head and verify revision
         run: |
           flask db upgrade
-          flask db current | grep -q '002'
+          flask db current | grep -q '003'
 
       - name: Verify the downgrade path and re-upgrade
         run: |
           flask db downgrade 001
           flask db upgrade
-          flask db current | grep -q '002'
+          flask db current | grep -q '003'
