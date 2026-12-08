@@ -4,29 +4,10 @@ Each test starts a real threaded server on an ephemeral loopback port, so the
 client contract is exercised without Docker, Flask or MariaDB.
 """
 
-from threading import Thread
-
 import pytest
 import requests
 
-from fakenodo.server import create_server
-from fakenodo.store import FakenodoStore
-
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture
-def fakenodo():
-    store = FakenodoStore()
-    server = create_server("127.0.0.1", 0, store)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{server.server_port}", store
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
 
 
 def _create(base, title="Sample dataset"):
@@ -59,8 +40,8 @@ def _publish(base, deposition_id):
     return response.json()
 
 
-def test_create_list_get_and_delete_use_the_expected_status_codes(fakenodo):
-    base, _store = fakenodo
+def test_create_list_get_and_delete_use_the_expected_status_codes(fakenodo_server):
+    base, _store = fakenodo_server
 
     assert requests.get(f"{base}/api/deposit/depositions", timeout=5).status_code == 200
 
@@ -83,8 +64,8 @@ def test_create_list_get_and_delete_use_the_expected_status_codes(fakenodo):
     assert requests.get(f"{base}/api/deposit/depositions/{created['id']}", timeout=5).status_code == 404
 
 
-def test_upload_and_publish_mint_a_doi_without_an_access_token(fakenodo):
-    base, _store = fakenodo
+def test_upload_and_publish_mint_a_doi_without_an_access_token(fakenodo_server):
+    base, _store = fakenodo_server
     created = _create(base)
 
     uploaded = _upload(base, created["id"], "model.uvl")
@@ -98,8 +79,8 @@ def test_upload_and_publish_mint_a_doi_without_an_access_token(fakenodo):
     assert fetched["doi"] == published["doi"]
 
 
-def test_metadata_edits_keep_the_same_doi_over_http(fakenodo):
-    base, _store = fakenodo
+def test_metadata_edits_keep_the_same_doi_over_http(fakenodo_server):
+    base, _store = fakenodo_server
     created = _create(base)
     _upload(base, created["id"])
     published = _publish(base, created["id"])
@@ -115,8 +96,8 @@ def test_metadata_edits_keep_the_same_doi_over_http(fakenodo):
     assert updated.json()["metadata"]["title"] == "Edited title"
 
 
-def test_new_version_with_a_file_changes_the_doi_and_keeps_the_concept(fakenodo):
-    base, _store = fakenodo
+def test_new_version_with_a_file_changes_the_doi_and_keeps_the_concept(fakenodo_server):
+    base, _store = fakenodo_server
     created = _create(base)
     _upload(base, created["id"], "model.uvl")
     first = _publish(base, created["id"])
@@ -141,8 +122,8 @@ def test_new_version_with_a_file_changes_the_doi_and_keeps_the_concept(fakenodo)
     assert {file["filename"] for file in second["files"]} == {"model.uvl", "another.uvl"}
 
 
-def test_published_depositions_reject_direct_file_uploads(fakenodo):
-    base, _store = fakenodo
+def test_published_depositions_reject_direct_file_uploads(fakenodo_server):
+    base, _store = fakenodo_server
     created = _create(base)
     _publish(base, created["id"])
 
@@ -157,8 +138,8 @@ def test_published_depositions_reject_direct_file_uploads(fakenodo):
     assert "new version" in response.json()["message"]
 
 
-def test_record_page_renders_the_deposition(fakenodo):
-    base, _store = fakenodo
+def test_record_page_renders_the_deposition(fakenodo_server):
+    base, _store = fakenodo_server
     created = _create(base, "A visible record")
     _publish(base, created["id"])
 
@@ -169,8 +150,8 @@ def test_record_page_renders_the_deposition(fakenodo):
     assert f"10.5072/zenodo.{created['id']}" in response.text
 
 
-def test_health_and_unknown_routes(fakenodo):
-    base, _store = fakenodo
+def test_health_and_unknown_routes(fakenodo_server):
+    base, _store = fakenodo_server
 
     assert requests.get(f"{base}/health", timeout=5).json()["status"] == "ok"
     assert requests.get(f"{base}/api/deposit/depositions/999", timeout=5).status_code == 404
