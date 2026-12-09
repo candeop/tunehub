@@ -127,6 +127,20 @@ def test_doi_landing_page_renders_a_dataset_without_tags(test_client):
     assert "Untagged dataset" in body
 
 
+def test_doi_landing_page_builds_the_zenodo_link_from_configuration(test_client, monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://nginx/fakenodo/api/deposit/depositions")
+    user_id = _signup(test_client, email="fake-record@example.com")
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="Fake record", doi="10.1234/fake-record")
+
+    response = test_client.get("/doi/10.1234/fake-record/")
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'href="/fakenodo/records/7"' in body
+    assert "sandbox.zenodo.org" not in body
+
+
 def test_doi_landing_page_redirects_a_superseded_doi(test_client):
     user_id = _signup(test_client)
     with test_client.application.app_context():

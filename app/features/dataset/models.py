@@ -7,6 +7,7 @@ from sqlalchemy.orm import synonym
 
 from app import db
 from app.features.dataset.registry import dataset_type_registry
+from app.features.zenodo.urls import get_zenodo_record_url
 
 
 class PublicationType(Enum):
@@ -163,7 +164,7 @@ class BaseDataset(db.Model):
 
     def get_zenodo_url(self):
         if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
-            return f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
+            return get_zenodo_record_url(self.ds_meta_data.deposition_id)
         return None
 
     def get_files_count(self):

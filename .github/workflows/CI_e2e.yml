@@ -1,6 +1,7 @@
 # ----------------------------------------------------------------------------
 # Browser e2e gate: runs every Selenium test in app/features and tests/
-# against the real Docker Compose stack (web + MariaDB + nginx + Selenium).
+# against the real Docker Compose stack (web + MariaDB + nginx + Fakenodo +
+# Selenium).
 # Kept out of the 10-minute fast gate because it builds the stack and drives
 # a real browser. Runs on trunk pushes, nightly, and on demand.
 # ----------------------------------------------------------------------------
@@ -60,10 +61,11 @@ jobs:
       - name: Start the development stack
         run: docker compose -f docker/docker-compose.dev.yml up -d --build
 
-      - name: Wait for the app and Selenium Grid
+      - name: Wait for the app, Fakenodo and Selenium Grid
         run: |
           for i in $(seq 1 60); do
             if curl -fsS http://localhost/login >/dev/null 2>&1 \
+              && curl -fsS http://localhost/fakenodo/api/deposit/depositions >/dev/null 2>&1 \
               && curl -fsS http://localhost:4444/wd/hub/status >/dev/null 2>&1; then
               echo "Stack is ready"
               exit 0
