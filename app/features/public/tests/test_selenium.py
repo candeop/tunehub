@@ -29,7 +29,7 @@ SEEDED_DATASET_TITLES = {
 SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
 # The landing counter aggregates every dataset item: 12 UVL feature models plus
 # the two MusicXML scores of the seeded MusicXML dataset.
-SEEDED_FEATURE_MODEL_COUNT = 14
+SEEDED_DATASET_ITEM_COUNT = 14
 LATEST_DATASETS_SHOWN = 5
 
 # The statistics card carries no id, so anchor on its heading instead of on a
@@ -40,13 +40,18 @@ STATS_CARD = (
 )
 # One anchor per dataset card in the latest datasets column.
 DATASET_CARD_LINKS = (By.XPATH, "//h2/a[contains(@href, '/doi/')]")
+HERO = (By.CSS_SELECTOR, 'section[aria-labelledby="home-heading"]')
+EXPLORE_BUTTONS = (
+    (By.CSS_SELECTOR, 'section[aria-labelledby="home-heading"] a.btn[href="/explore"]'),
+    (By.CSS_SELECTOR, 'a.btn-primary[href="/explore"]'),
+)
 
 
 def log_in(driver, host):
     driver.get(f"{host}/login")
-    driver.find_element(By.NAME, "email").send_keys("user1@example.com")
+    WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.NAME, "email"))).send_keys("user1@example.com")
     driver.find_element(By.NAME, "password").send_keys("1234")
-    driver.find_element(By.ID, "submit").click()
+    WebDriverWait(driver, 15).until(EC.element_to_be_clickable((By.ID, "submit"))).click()
     WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/logout"]')))
 
 
@@ -75,14 +80,14 @@ def read_statistic(driver, label):
     raise AssertionError(f"No '{label}' statistic on the landing page. Card text was:\n{card.text}")
 
 
-def test_landing_page_reports_the_seeded_dataset_and_feature_model_counts():
+def test_landing_page_reports_the_seeded_dataset_and_item_counts():
     driver = initialize_driver()
     try:
         host = get_host_for_selenium_testing()
         driver.get(f"{host}/")
 
         assert read_statistic(driver, "datasets") == SEEDED_DATASET_COUNT
-        assert read_statistic(driver, "feature models") == SEEDED_FEATURE_MODEL_COUNT
+        assert read_statistic(driver, "dataset items") == SEEDED_DATASET_ITEM_COUNT
     finally:
         close_driver(driver)
 
@@ -97,9 +102,9 @@ def test_landing_page_reports_every_view_and_download_statistic():
         # rather than pinning a value a concurrent visit would invalidate.
         for label in (
             "datasets viewed",
-            "feature models viewed",
+            "files viewed",
             "datasets downloaded",
-            "feature models downloaded",
+            "files downloaded",
         ):
             assert read_statistic(driver, label) >= 0
     finally:
@@ -139,6 +144,11 @@ def test_landing_page_invites_anonymous_visitors_to_sign_up():
         assert welcome.find_elements(By.CSS_SELECTOR, 'a[href="/signup"]')
         assert welcome.find_elements(By.CSS_SELECTOR, 'a[href="/login"]')
         assert not driver.find_elements(By.CSS_SELECTOR, 'a[href="/logout"]')
+
+        hero = driver.find_element(*HERO)
+        assert "MusicXML" in hero.text
+        assert hero.find_element(By.CSS_SELECTOR, 'a[href="/signup"]').text.strip() == "Join Tune Hub"
+        assert not hero.find_elements(By.CSS_SELECTOR, 'a[href="/dataset/upload"]')
     finally:
         close_driver(driver)
 
@@ -153,6 +163,10 @@ def test_landing_page_drops_the_welcome_card_once_the_visitor_is_logged_in():
         WebDriverWait(driver, 15).until(EC.presence_of_element_located(STATS_CARD))
         assert driver.find_elements(By.CSS_SELECTOR, 'a[href="/logout"]')
         assert not driver.find_elements(By.CSS_SELECTOR, "div.card-welcome")
+
+        hero = driver.find_element(*HERO)
+        assert hero.find_element(By.CSS_SELECTOR, 'a[href="/dataset/upload"]').text.strip() == "Upload dataset"
+        assert not hero.find_elements(By.CSS_SELECTOR, 'a[href="/signup"]')
     finally:
         close_driver(driver)
 
@@ -161,19 +175,17 @@ def test_explore_more_datasets_button_opens_the_explore_page():
     driver = initialize_driver()
     try:
         host = get_host_for_selenium_testing()
-        driver.get(f"{host}/")
 
-        # The sidebar links to /explore too, so target the content button.
-        button = WebDriverWait(driver, 15).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, 'a.btn[href="/explore"]'))
-        )
-        assert "Explore more datasets" in button.text
+        # Check both content buttons: the new hero and the original bottom button.
+        for locator in EXPLORE_BUTTONS:
+            driver.get(f"{host}/")
+            button = WebDriverWait(driver, 15).until(EC.presence_of_element_located(locator))
+            assert "Explore more datasets" in button.text
 
-        # The button sits below the fold once the dataset cards are rendered.
-        scroll_into_view(driver, button)
-        WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button)).click()
+            scroll_into_view(driver, button)
+            WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button)).click()
 
-        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "query")))
-        assert driver.current_url.endswith("/explore")
+            WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "query")))
+            assert driver.current_url.endswith("/explore")
     finally:
         close_driver(driver)
