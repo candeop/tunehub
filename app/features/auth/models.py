@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from flask import g
 from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -31,6 +32,9 @@ class User(db.Model, UserMixin):
 
     def check_password(self, password):
         return check_password_hash(self.password, password)
+
+    def get_authentication_id(self) -> str:
+        return g.auth_session_token
 
     def temp_folder(self) -> str:
         from app.features.auth.services import AuthenticationService

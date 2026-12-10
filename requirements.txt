@@ -130,6 +130,7 @@ typing_extensions==4.15.0
 tzdata==2026.2
 Unidecode==1.4.0
 urllib3==2.6.3
+user-agents==2.2.0
 uvlparser==2.5.0
 webdriver-manager==4.0.2
 webencodings==0.5.1
