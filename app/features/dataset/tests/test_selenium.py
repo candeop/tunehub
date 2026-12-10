@@ -126,24 +126,46 @@ def test_upload_page_offers_the_dataset_metadata_form():
 
         heading = driver.find_element(By.ID, "dataset_files_heading")
         help_text = driver.find_element(By.ID, "dataset_files_help")
+        dropzone_title = driver.find_element(By.ID, "dataset_dropzone_title")
+        dropzone_format = driver.find_element(By.ID, "dataset_dropzone_format")
 
         assert heading.text.strip() == "MusicXML scores"
         assert ".musicxml" in help_text.text
         assert "10 MB" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your scores here"
+        assert ".musicxml" in dropzone_format.text
+        assert "10 MB" in dropzone_format.text
 
         # UVL remains available as an alternative format.
         dataset_type.select_by_value("uvl")
+
         assert heading.text.strip() == "UVL models"
         assert ".uvl" in help_text.text
+        assert "10 MB" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your models here"
+        assert ".uvl" in dropzone_format.text
+        assert "10 MB" in dropzone_format.text
 
+        # Switching back restores the MusicXML instructions.
         dataset_type.select_by_value("musicxml")
+
         assert heading.text.strip() == "MusicXML scores"
         assert ".musicxml" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your scores here"
+        assert ".musicxml" in dropzone_format.text
 
         # Files are collected by Dropzone.
         dropzone = driver.find_element(By.ID, "myDropzone")
         assert dropzone.get_attribute("action").endswith("/dataset/file/upload")
+        assert "th-dropzone" in dropzone.get_attribute("class").split()
+        assert dropzone.is_displayed()
 
+        # The uploaded files section is hidden until a file is uploaded.
+        assert not driver.find_element(By.ID, "uploaded_files_section").is_displayed()
+        assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+        assert driver.find_element(By.ID, "uploaded_files_count").get_attribute("textContent").strip() == "0"
+
+        # Publication types remain available.
         publication_type = Select(driver.find_element(By.NAME, "publication_type"))
         values = [option.get_attribute("value") for option in publication_type.options]
         assert "datamanagementplan" in values
@@ -163,6 +185,7 @@ def test_upload_page_offers_the_dataset_metadata_form():
         # Publishing remains blocked until a file has been uploaded.
         assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
         assert not driver.find_element(By.ID, "upload_button").is_enabled()
+
     finally:
         close_driver(driver)
 

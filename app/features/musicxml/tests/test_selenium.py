@@ -79,23 +79,26 @@ def _delete_created_dataset():
 
 
 def test_upload_musicxml_example_through_the_browser():
-    _delete_created_dataset()  # in case a previous run was interrupted
+    _delete_created_dataset()
     driver = initialize_driver()
+
     try:
         host = get_host_for_selenium_testing()
         driver.get(f"{host}/login")
         driver.find_element(By.NAME, "email").send_keys(EMAIL)
         driver.find_element(By.NAME, "password").send_keys(PASSWORD)
         driver.find_element(By.ID, "submit").click()
+
         WebDriverWait(driver, 15).until(EC.presence_of_element_located(LOGGED_IN))
 
         driver.get(f"{host}/dataset/upload")
+
         Select(driver.find_element(By.ID, "dataset_type")).select_by_value("musicxml")
+
         driver.find_element(By.NAME, "title").send_keys(TITLE)
         driver.find_element(By.CSS_SELECTOR, 'textarea[name="desc"]').send_keys(DESCRIPTION)
 
-        # Dropzone appends its hidden file input to <body>, not to the form, so
-        # target the class it gives that input rather than a child selector.
+        # Upload the MusicXML example through Dropzone.
         dropzone_input = WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
         )
@@ -106,19 +109,183 @@ def test_upload_musicxml_example_through_the_browser():
         )
         assert hidden.get_attribute("value").endswith(".musicxml")
 
-        # The theme scrolls smoothly, so a plain click can land beside a control
-        # that is still moving. Pin the layout first.
+        # The uploaded file is displayed in a dedicated card.
+        card = WebDriverWait(driver, 15).until(
+            EC.visibility_of_element_located((By.CSS_SELECTOR, "#file-list .th-file-card"))
+        )
+
+        assert card.find_element(By.CLASS_NAME, "th-file-name").text == EXAMPLE.name
+        assert "MusicXML" in card.find_element(By.CLASS_NAME, "th-file-details").text
+        assert card.find_element(By.CLASS_NAME, "th-file-status").text == "Uploaded"
+
+        assert driver.find_element(By.ID, "uploaded_files_section").is_displayed()
+        assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
+        assert len(driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")) == 1
+
+        # The successful Dropzone preview is hidden to avoid duplication.
+        preview = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "#myDropzone .th-preview-uploaded"))
+        )
+        assert not preview.is_displayed()
+
+        # Optional score metadata is initially collapsed.
+        metadata = driver.find_element(By.ID, "0_form")
+        info_button = driver.find_element(By.ID, "0_button")
+
+        assert not metadata.is_displayed()
+        assert info_button.text.strip() == "Show info"
+        assert info_button.get_attribute("aria-expanded") == "false"
+
+        # Expand the score metadata.
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+
+        WebDriverWait(driver, 15).until(EC.visibility_of(metadata))
+
+        assert info_button.text.strip() == "Hide info"
+        assert info_button.get_attribute("aria-expanded") == "true"
+        assert metadata.find_element(By.CLASS_NAME, "th-file-metadata-title").text == "Score metadata"
+
+        # MusicXML metadata does not include the UVL version field.
+        assert not metadata.find_elements(By.CSS_SELECTOR, 'input[name$="-uvl_version"]')
+
+        score_title = metadata.find_element(By.NAME, "musicxml_scores-0-title")
+        score_title.send_keys("Selenium test score")
+
+        assert score_title.get_attribute("value") == "Selenium test score"
+
+        # Add an individual score author.
+        add_author = driver.find_element(By.ID, "0_form_authors_button")
+
+        _scroll_into_view(driver, add_author)
+        add_author.click()
+
+        author = WebDriverWait(driver, 15).until(
+            EC.visibility_of_element_located((By.CSS_SELECTOR, '[id="0_form_authors"] .author'))
+        )
+
+        author_name = author.find_element(By.CSS_SELECTOR, 'input[name$="-name"]')
+        author_affiliation = author.find_element(By.CSS_SELECTOR, 'input[name$="-affiliation"]')
+
+        author_name.send_keys("Test Author")
+        author_affiliation.send_keys("Test University")
+
+        assert author_name.get_attribute("value") == "Test Author"
+        assert author_affiliation.get_attribute("value") == "Test University"
+
+        # Remove the individual author.
+        remove_author = author.find_element(By.CSS_SELECTOR, "button.btn-danger")
+
+        _scroll_into_view(driver, remove_author)
+        remove_author.click()
+
+        WebDriverWait(driver, 15).until(EC.staleness_of(author))
+
+        assert not driver.find_elements(By.CSS_SELECTOR, '[id="0_form_authors"] .author')
+
+        # Collapse the metadata.
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+
+        WebDriverWait(driver, 15).until(EC.invisibility_of_element_located((By.ID, "0_form")))
+
+        assert info_button.text.strip() == "Show info"
+        assert info_button.get_attribute("aria-expanded") == "false"
+
+        # Reopening the metadata preserves the entered information.
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+
+        WebDriverWait(driver, 15).until(EC.visibility_of(metadata))
+
+        assert score_title.get_attribute("value") == "Selenium test score"
+
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+
+        # Accept the publication agreement.
         agree_checkbox = driver.find_element(By.ID, "agreeCheckbox")
+        upload_button = driver.find_element(By.ID, "upload_button")
+
+        assert not upload_button.is_enabled()
+
         _scroll_into_view(driver, agree_checkbox)
         agree_checkbox.click()
 
-        upload_button = driver.find_element(By.ID, "upload_button")
         WebDriverWait(driver, 15).until(lambda _: upload_button.is_enabled())
+
+        # Publish the dataset.
         _scroll_into_view(driver, upload_button)
         upload_button.click()
 
         WebDriverWait(driver, 30).until(EC.url_contains("/dataset/list"))
+
         assert TITLE in driver.find_element(By.TAG_NAME, "body").text
+
     finally:
         close_driver(driver)
         _delete_created_dataset()
+
+
+def test_uploaded_musicxml_score_can_be_removed():
+    driver = initialize_driver()
+
+    try:
+        host = get_host_for_selenium_testing()
+        driver.get(f"{host}/login")
+
+        driver.find_element(By.NAME, "email").send_keys(EMAIL)
+        driver.find_element(By.NAME, "password").send_keys(PASSWORD)
+        driver.find_element(By.ID, "submit").click()
+
+        WebDriverWait(driver, 15).until(EC.presence_of_element_located(LOGGED_IN))
+
+        driver.get(f"{host}/dataset/upload")
+
+        Select(driver.find_element(By.ID, "dataset_type")).select_by_value("musicxml")
+
+        # Upload a MusicXML example.
+        dropzone_input = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
+        )
+        dropzone_input.send_keys(str(EXAMPLE))
+
+        card = WebDriverWait(driver, 30).until(
+            EC.visibility_of_element_located((By.CSS_SELECTOR, "#file-list .th-file-card"))
+        )
+
+        assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
+        assert driver.find_element(By.ID, "uploaded_files_section").is_displayed()
+        assert driver.find_element(By.ID, "upload_dataset").is_displayed()
+
+        # Remove the uploaded score.
+        remove_button = card.find_element(By.CLASS_NAME, "remove-button")
+        assert remove_button.text.strip() == "Delete score"
+
+        _scroll_into_view(driver, remove_button)
+        remove_button.click()
+
+        WebDriverWait(driver, 15).until(EC.staleness_of(card))
+
+        # The file card and its metadata are removed.
+        assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+        assert not driver.find_elements(By.NAME, "musicxml_scores-0-filename")
+
+        # The uploaded files counter returns to zero.
+        counter = driver.find_element(By.ID, "uploaded_files_count")
+        assert counter.get_attribute("textContent").strip() == "0"
+
+        # The uploaded files section is hidden.
+        assert not driver.find_element(By.ID, "uploaded_files_section").is_displayed()
+
+        # The Dropzone preview is removed.
+        assert not driver.find_elements(By.CSS_SELECTOR, "#myDropzone .dz-preview")
+
+        # Publishing is no longer available.
+        WebDriverWait(driver, 15).until(EC.invisibility_of_element_located((By.ID, "upload_dataset")))
+
+        # The user can still upload another file.
+        assert driver.find_element(By.ID, "myDropzone").is_displayed()
+
+    finally:
+        close_driver(driver)

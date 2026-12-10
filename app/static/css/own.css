@@ -528,3 +528,397 @@ a:hover {
         padding: 0.75rem !important;
     }
 }
+
+
+/* =========================================
+   Dataset upload - files card
+   ========================================= */
+
+.th-files-card {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.th-files-card #uploaded_models_form {
+    min-width: 0;
+}
+
+
+/* =========================================
+   Dataset upload - Dropzone
+   ========================================= */
+
+#myDropzone.th-dropzone {
+    background-color: var(--th-background);
+    border: 2px dashed var(--th-secondary);
+    border-radius: 12px;
+    min-height: 230px;
+    padding: 1.5rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease,
+                border-color 0.2s ease;
+}
+
+#myDropzone.th-dropzone:hover,
+#myDropzone.th-dropzone.dz-drag-hover {
+    background-color: rgba(109, 91, 208, 0.08);
+    border-color: var(--th-primary);
+}
+
+#myDropzone .dz-message {
+    display: block;
+    text-align: center;
+    margin: 0;
+    padding: 1rem 0;
+}
+
+#myDropzone.dz-drag-hover .dz-message {
+    opacity: 1;
+}
+
+.th-dropzone-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 1rem;
+    background-color: rgba(109, 91, 208, 0.12);
+    color: var(--th-primary);
+    border-radius: 14px;
+}
+
+.th-dropzone-icon svg {
+    width: 30px;
+    height: 30px;
+}
+
+.th-dropzone-title {
+    color: var(--th-text);
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+
+.th-dropzone-subtitle {
+    color: var(--th-muted);
+    font-size: 0.875rem;
+    margin-bottom: 1rem;
+}
+
+.th-dropzone-browse {
+    color: var(--th-primary);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.th-dropzone-format {
+    display: inline-block;
+    background-color: var(--th-surface);
+    color: var(--th-muted);
+    border: 1px solid var(--th-border);
+    border-radius: 6px;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.75rem;
+}
+
+
+/* Keep pending and failed previews visible.
+   Hide duplicated previews only after success. */
+
+#myDropzone .dz-preview.th-preview-uploaded {
+    display: none !important;
+}
+
+#myDropzone .dz-preview {
+    max-width: 100%;
+}
+
+
+/* =========================================
+   Dataset upload - uploaded files heading
+   ========================================= */
+
+.th-uploaded-files-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+    margin-bottom: 1rem;
+}
+
+.th-uploaded-files-title {
+    color: var(--th-text);
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.th-file-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background-color: rgba(109, 91, 208, 0.1);
+    color: var(--th-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+
+/* =========================================
+   Dataset upload - file cards
+   ========================================= */
+
+.th-file-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.th-file-card {
+    background-color: var(--th-surface);
+    border: 1px solid var(--th-border);
+    border-radius: 10px;
+    padding: 1rem;
+    margin-bottom: 0.85rem;
+    min-width: 0;
+}
+
+.th-file-card:last-child {
+    margin-bottom: 0;
+}
+
+.th-file-header {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+}
+
+.th-file-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background-color: rgba(109, 91, 208, 0.1);
+    color: var(--th-primary);
+}
+
+.th-file-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.th-file-information {
+    flex: 1;
+    min-width: 0;
+}
+
+.th-file-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--th-text);
+    margin: 0 0 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+.th-file-details {
+    font-size: 0.78rem;
+    color: var(--th-muted);
+    margin: 0;
+}
+
+.th-file-status {
+    flex-shrink: 0;
+    color: #26734D;
+    background-color: #E8F5ED;
+    border-radius: 6px;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+
+/* =========================================
+   Dataset upload - file actions
+   ========================================= */
+
+.th-file-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.th-file-actions .btn {
+    border-radius: 6px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+}
+
+.th-files-card .btn-outline-primary {
+    --bs-btn-focus-shadow-rgb: 109, 91, 208;
+}
+
+.th-files-card .btn-outline-primary:focus {
+    box-shadow: 0 0 0 0.2rem rgba(109, 91, 208, 0.20);
+}
+
+
+/* =========================================
+   Dataset upload - file metadata
+   ========================================= */
+
+.th-file-metadata {
+    border-top: 1px solid var(--th-border);
+    padding-top: 1rem;
+    min-width: 0;
+}
+
+.th-file-metadata-title {
+    color: var(--th-text);
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+
+.th-file-metadata-description {
+    color: var(--th-muted);
+    font-size: 0.8rem;
+    margin-bottom: 1.25rem;
+}
+
+.th-file-metadata textarea {
+    resize: vertical;
+}
+
+.th-file-metadata .form-control,
+.th-file-metadata .form-select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+
+/* =========================================
+   Dataset upload - file authors
+   ========================================= */
+
+.th-file-authors {
+    border-top: 1px solid var(--th-border);
+    padding-top: 1rem;
+}
+
+.th-file-authors-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--th-text);
+    margin-bottom: 1rem;
+}
+
+.th-file-authors .author {
+    background-color: var(--th-background) !important;
+    border: 1px solid var(--th-border) !important;
+    border-radius: 10px !important;
+    padding: 1rem !important;
+    margin: 0 0 1rem !important;
+}
+
+.th-file-authors .author > div:nth-child(3) {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+.th-file-authors .author .form-control {
+    background-color: var(--th-surface);
+}
+
+.th-file-authors .author .btn-danger {
+    background-color: transparent;
+    border: 1px solid #DC3545;
+    color: #DC3545;
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
+}
+
+.th-file-authors .author .btn-danger:hover {
+    background-color: #DC3545;
+    border-color: #DC3545;
+    color: #ffffff;
+}
+
+.th-file-authors .btn-outline-primary {
+    border-radius: 6px;
+}
+
+
+/* =========================================
+   Dataset upload - file alerts
+   ========================================= */
+
+.th-files-card #alerts {
+    margin-top: 1rem;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.th-files-card #alerts p {
+    margin-bottom: 0.5rem;
+}
+
+
+/* =========================================
+   Dataset upload - responsive files card
+   ========================================= */
+
+@media (max-width: 575.98px) {
+
+    #myDropzone.th-dropzone {
+        padding: 1rem;
+        min-height: 210px;
+    }
+
+    .th-dropzone-title {
+        font-size: 0.95rem;
+    }
+
+    .th-dropzone-icon {
+        width: 48px;
+        height: 48px;
+    }
+
+    .th-dropzone-icon svg {
+        width: 26px;
+        height: 26px;
+    }
+
+    .th-file-card {
+        padding: 0.85rem;
+    }
+
+    .th-file-header {
+        flex-wrap: wrap;
+    }
+
+    .th-file-icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .th-file-actions {
+        gap: 0.4rem;
+    }
+
+    .th-file-authors .author {
+        padding: 0.75rem !important;
+    }
+
+}
