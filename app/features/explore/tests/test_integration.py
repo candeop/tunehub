@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 pytestmark = pytest.mark.integration
@@ -22,17 +22,44 @@ def _owner():
     return user
 
 
-def _make_dataset(title, description, author_name, tags, created_at, publication_type):
+def _make_dataset(
+    title,
+    description,
+    author_name,
+    tags,
+    created_at,
+    publication_type,
+    affiliation="Some University",
+    orcid=None,
+    models="5",
+    features="50",
+    with_metrics=True,
+):
+    metrics_id = None
+    if with_metrics:
+        metrics = DSMetrics(number_of_models=str(models), number_of_features=str(features))
+        db.session.add(metrics)
+        db.session.flush()
+        metrics_id = metrics.id
+
     ds_meta_data = DSMetaData(
         title=title,
         description=description,
         publication_type=publication_type,
         dataset_doi="10.1234/default",
         tags=tags,
+        ds_metrics_id=metrics_id,
     )
     db.session.add(ds_meta_data)
     db.session.flush()
-    db.session.add(Author(name=author_name, affiliation="Some University", ds_meta_data_id=ds_meta_data.id))
+    db.session.add(
+        Author(
+            name=author_name,
+            affiliation=affiliation,
+            orcid=orcid,
+            ds_meta_data_id=ds_meta_data.id,
+        )
+    )
     dataset = DataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
     fm_meta_data = FMMetaData(
         uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
@@ -57,6 +84,10 @@ def _seed_corpus(test_app):
             "iot,home",
             datetime(2024, 1, 1),
             PublicationType.JOURNAL_ARTICLE,
+            affiliation="Home University",
+            orcid="0000-0000-0000-0001",
+            models="10",
+            features="100",
         )
         _make_dataset(
             "Car Configurator",
@@ -65,6 +96,10 @@ def _seed_corpus(test_app):
             "automotive",
             datetime(2024, 2, 1),
             PublicationType.BOOK,
+            affiliation="Automotive Institute",
+            orcid="0000-0000-0000-0002",
+            models="5",
+            features="50",
         )
         _make_dataset(
             "Home Banking",
@@ -73,6 +108,10 @@ def _seed_corpus(test_app):
             "finance",
             datetime(2024, 3, 1),
             PublicationType.JOURNAL_ARTICLE,
+            affiliation="Finance School",
+            orcid="0000-0000-0000-0003",
+            models="20",
+            features="200",
         )
 
 
@@ -125,6 +164,58 @@ def test_search_returns_an_empty_list_when_nothing_matches(test_app, test_client
 def test_search_without_a_json_body_behaves_like_an_unfiltered_search(test_app, test_client):
     _seed_corpus(test_app)
     response = test_client.post("/explore")
+    assert response.status_code == 200
+    assert [dataset["title"] for dataset in response.get_json()] == [
+        "Home Banking",
+        "Car Configurator",
+        "Smart Home",
+    ]
+
+
+def test_search_accepts_multiple_tags(test_app, test_client):
+    _seed_corpus(test_app)
+
+    response = test_client.post("/explore", json={"tags": ["iot", "finance"]})
+    assert [dataset["title"] for dataset in response.get_json()] == ["Home Banking", "Smart Home"]
+
+    comma_separated = test_client.post("/explore", json={"tags": "iot, finance"})
+    assert [dataset["title"] for dataset in comma_separated.get_json()] == ["Home Banking", "Smart Home"]
+
+
+def test_search_honours_author_affiliation_and_orcid(test_app, test_client):
+    _seed_corpus(test_app)
+
+    for author in ("Alice", "Home University", "0000-0000-0000-0001"):
+        response = test_client.post("/explore", json={"author": author})
+        assert [dataset["title"] for dataset in response.get_json()] == ["Smart Home"]
+
+
+def test_search_honours_author_date_and_metric_filters(test_app, test_client):
+    _seed_corpus(test_app)
+
+    response = test_client.post(
+        "/explore",
+        json={
+            "query": "home",
+            "author": "Alice",
+            "date_from": "2024-01-01",
+            "date_to": "2024-01-31",
+            "min_models": 10,
+            "max_models": 10,
+            "min_features": 100,
+            "max_features": 100,
+        },
+    )
+    assert [dataset["title"] for dataset in response.get_json()] == ["Smart Home"]
+
+
+def test_invalid_advanced_filters_are_ignored(test_app, test_client):
+    _seed_corpus(test_app)
+
+    response = test_client.post(
+        "/explore",
+        json={"date_from": "not-a-date", "min_models": "bad", "max_features": None},
+    )
     assert response.status_code == 200
     assert [dataset["title"] for dataset in response.get_json()] == [
         "Home Banking",
