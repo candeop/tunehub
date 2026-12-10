@@ -13,6 +13,7 @@ which exercises the generated ``musicxml_scores-0-filename`` field name.
 import os
 import shutil
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from selenium.webdriver.common.by import By
@@ -441,6 +442,122 @@ def test_musicxml_deletion_preserves_card_after_server_error():
         _cleanup_uploaded_score(driver)
         assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
         assert driver.find_element(By.ID, "dataset_type").is_enabled()
+    finally:
+        try:
+            _cleanup_uploaded_score(driver)
+        finally:
+            close_driver(driver)
+
+
+def _open_empty_musicxml_upload(driver):
+    host = get_host_for_selenium_testing()
+    driver.get(f"{host}/login")
+    driver.find_element(By.NAME, "email").send_keys(EMAIL)
+    driver.find_element(By.NAME, "password").send_keys(PASSWORD)
+    driver.find_element(By.ID, "submit").click()
+    WebDriverWait(driver, 15).until(EC.presence_of_element_located(LOGGED_IN))
+    driver.get(f"{host}/dataset/upload")
+    Select(driver.find_element(By.ID, "dataset_type")).select_by_value("musicxml")
+
+
+def _send_musicxml_file(driver, path):
+    WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
+    ).send_keys(str(path))
+
+
+def _score_cards(driver):
+    return driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+
+
+def _wait_for_score_count(driver, count):
+    WebDriverWait(driver, 30).until(
+        lambda d: len(_score_cards(d)) == count
+        and d.find_element(By.ID, "uploaded_files_count").get_attribute("textContent").strip() == str(count)
+    )
+
+
+def test_invalid_musicxml_content_is_rejected(tmp_path):
+    invalid = tmp_path / f"invalid-{uuid4().hex}.musicxml"
+    invalid.write_text("<score-partwise><unclosed>", encoding="utf-8")
+    driver = initialize_driver()
+    try:
+        _open_empty_musicxml_upload(driver)
+        _send_musicxml_file(driver, invalid)
+        alert = WebDriverWait(driver, 30).until(EC.visibility_of_element_located((By.ID, "alerts")))
+        assert invalid.name in alert.text
+        assert alert.text.strip() != invalid.name + ":"
+        _wait_for_score_count(driver, 0)
+        WebDriverWait(driver, 15).until(lambda d: d.find_element(By.ID, "dataset_type").is_enabled())
+        assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
+        assert not driver.find_element(By.ID, "upload_button").is_enabled()
+    finally:
+        try:
+            _cleanup_uploaded_score(driver)
+        finally:
+            close_driver(driver)
+
+
+@pytest.mark.parametrize("duplicate_names", [False, True], ids=["distinct-names", "duplicate-names"])
+def test_multiple_musicxml_scores_can_be_removed_selectively(tmp_path, duplicate_names):
+    first = tmp_path / f"score-{uuid4().hex}.musicxml"
+    second = first if duplicate_names else tmp_path / f"score-{uuid4().hex}.musicxml"
+    shutil.copyfile(EXAMPLE, first)
+    if not duplicate_names:
+        shutil.copyfile(EXAMPLE, second)
+
+    driver = initialize_driver()
+    try:
+        _open_empty_musicxml_upload(driver)
+        _send_musicxml_file(driver, first)
+        _wait_for_score_count(driver, 1)
+        _send_musicxml_file(driver, second)
+        _wait_for_score_count(driver, 2)
+
+        first_card, second_card = _score_cards(driver)
+        first_name = first_card.find_element(By.CLASS_NAME, "th-file-name").text
+        second_name = second_card.find_element(By.CLASS_NAME, "th-file-name").text
+        assert first_name == first.name
+        if duplicate_names:
+            assert second_name == f"{first.stem} (1){first.suffix}"
+        else:
+            assert second_name == second.name
+        assert first_name != second_name
+        assert first_card.find_element(By.CSS_SELECTOR, 'input[name$="-filename"]').get_attribute("value") == first_name
+        assert (
+            second_card.find_element(By.CSS_SELECTOR, 'input[name$="-filename"]').get_attribute("value") == second_name
+        )
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
+
+        info_button = first_card.find_element(By.CLASS_NAME, "info-button")
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+        title = first_card.find_element(By.CSS_SELECTOR, 'input[name$="-title"]')
+        title.send_keys("Metadata of remaining score")
+        checkbox = driver.find_element(By.ID, "agreeCheckbox")
+        _scroll_into_view(driver, checkbox)
+        checkbox.click()
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable((By.ID, "upload_button")))
+
+        # Delete the second card first: with duplicate names, the server must
+        # delete the renamed file rather than the original upload.
+        remove_button = second_card.find_element(By.CLASS_NAME, "remove-button")
+        _scroll_into_view(driver, remove_button)
+        remove_button.click()
+        WebDriverWait(driver, 15).until(EC.staleness_of(second_card))
+        _wait_for_score_count(driver, 1)
+        assert first_card.is_displayed()
+        assert title.get_attribute("value") == "Metadata of remaining score"
+        assert first_card.find_element(By.CLASS_NAME, "th-file-name").text == first_name
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable((By.ID, "upload_button")))
+
+        # A real successful deletion of the first file also demonstrates that
+        # deleting the second card did not remove the original server file.
+        _cleanup_uploaded_score(driver)
+        _wait_for_score_count(driver, 0)
+        WebDriverWait(driver, 15).until(lambda d: d.find_element(By.ID, "dataset_type").is_enabled())
+        assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
     finally:
         try:
             _cleanup_uploaded_score(driver)
