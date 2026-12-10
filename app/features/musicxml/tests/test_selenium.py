@@ -122,6 +122,12 @@ def test_upload_musicxml_example_through_the_browser():
         assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
         assert len(driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")) == 1
 
+        # The dataset type cannot be changed while files are uploaded.
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
+
+        # There must be a single publication error container.
+        assert len(driver.find_elements(By.ID, "upload_error")) == 1
+
         # The successful Dropzone preview is hidden to avoid duplication.
         preview = WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, "#myDropzone .th-preview-uploaded"))
@@ -214,6 +220,14 @@ def test_upload_musicxml_example_through_the_browser():
 
         WebDriverWait(driver, 15).until(lambda _: upload_button.is_enabled())
 
+        # Removing consent disables publication again.
+        agree_checkbox.click()
+        WebDriverWait(driver, 10).until(lambda _: not upload_button.is_enabled())
+
+        # Accept consent again before publishing.
+        agree_checkbox.click()
+        WebDriverWait(driver, 10).until(EC.element_to_be_clickable((By.ID, "upload_button")))
+
         # Publish the dataset.
         _scroll_into_view(driver, upload_button)
         upload_button.click()
@@ -257,6 +271,7 @@ def test_uploaded_musicxml_score_can_be_removed():
         assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
         assert driver.find_element(By.ID, "uploaded_files_section").is_displayed()
         assert driver.find_element(By.ID, "upload_dataset").is_displayed()
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
 
         # Remove the uploaded score.
         remove_button = card.find_element(By.CLASS_NAME, "remove-button")
@@ -287,5 +302,147 @@ def test_uploaded_musicxml_score_can_be_removed():
         # The user can still upload another file.
         assert driver.find_element(By.ID, "myDropzone").is_displayed()
 
+        # Removing the last score unlocks the dataset type selector.
+        WebDriverWait(driver, 15).until(lambda d: d.find_element(By.ID, "dataset_type").is_enabled())
+
+        # The user can switch to UVL again.
+        Select(driver.find_element(By.ID, "dataset_type")).select_by_value("uvl")
+        assert driver.find_element(By.ID, "dataset_files_heading").text == "UVL models"
+
     finally:
         close_driver(driver)
+
+
+def _open_upload_with_score(driver):
+    host = get_host_for_selenium_testing()
+    driver.get(f"{host}/login")
+    driver.find_element(By.NAME, "email").send_keys(EMAIL)
+    driver.find_element(By.NAME, "password").send_keys(PASSWORD)
+    driver.find_element(By.ID, "submit").click()
+    WebDriverWait(driver, 15).until(EC.presence_of_element_located(LOGGED_IN))
+    driver.get(f"{host}/dataset/upload")
+    Select(driver.find_element(By.ID, "dataset_type")).select_by_value("musicxml")
+    WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
+    ).send_keys(str(EXAMPLE))
+    card = WebDriverWait(driver, 30).until(
+        EC.visibility_of_element_located((By.CSS_SELECTOR, "#file-list .th-file-card"))
+    )
+    checkbox = driver.find_element(By.ID, "agreeCheckbox")
+    _scroll_into_view(driver, checkbox)
+    checkbox.click()
+    WebDriverWait(driver, 15).until(EC.element_to_be_clickable((By.ID, "upload_button")))
+    return card
+
+
+def _simulate_http_error(driver, path, message):
+    """Intercept only the selected POST in this browser, not the live server."""
+    driver.execute_script(
+        """
+        const [path, message] = arguments;
+        window.originalTestFetch = window.fetch;
+        window.fetch = function (resource, options) {
+            if (new URL(resource, location.href).pathname === path &&
+                options && options.method === 'POST') {
+                return Promise.resolve(new Response(JSON.stringify({message: message}), {
+                    status: 500, headers: {'Content-Type': 'application/json'}
+                }));
+            }
+            return window.originalTestFetch.call(window, resource, options);
+        };
+        """,
+        path,
+        message,
+    )
+
+
+def _cleanup_uploaded_score(driver):
+    driver.execute_script("if (window.originalTestFetch) window.fetch = window.originalTestFetch;")
+    for button in driver.find_elements(By.CSS_SELECTOR, "#file-list .remove-button"):
+        _scroll_into_view(driver, button)
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button)).click()
+        WebDriverWait(driver, 15).until(EC.staleness_of(button))
+
+
+def test_musicxml_publication_requires_title_and_description():
+    driver = initialize_driver()
+    try:
+        _open_upload_with_score(driver)
+        button = driver.find_element(By.ID, "upload_button")
+        title = driver.find_element(By.NAME, "title")
+        description = driver.find_element(By.CSS_SELECTOR, 'textarea[name="desc"]')
+        title.clear()
+        description.clear()
+        _scroll_into_view(driver, button)
+        button.click()
+        error = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "upload_error")))
+        assert "Title must contain at least 3 characters." in error.text
+        assert "Description must contain at least 3 characters." in error.text
+        assert "error" in title.get_attribute("class").split()
+        assert "error" in description.get_attribute("class").split()
+        assert button.is_enabled()
+        assert not driver.find_element(By.ID, "loading").is_displayed()
+        assert "/dataset/upload" in driver.current_url
+    finally:
+        try:
+            _cleanup_uploaded_score(driver)
+        finally:
+            close_driver(driver)
+
+
+def test_musicxml_publication_recovers_after_server_error():
+    driver = initialize_driver()
+    try:
+        card = _open_upload_with_score(driver)
+        driver.find_element(By.NAME, "title").send_keys(TITLE)
+        driver.find_element(By.CSS_SELECTOR, 'textarea[name="desc"]').send_keys(DESCRIPTION)
+        message = "Simulated publication failure"
+        _simulate_http_error(driver, "/dataset/upload", message)
+        button = driver.find_element(By.ID, "upload_button")
+        _scroll_into_view(driver, button)
+        button.click()
+        error = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "upload_error")))
+        assert message in error.text
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button))
+        assert not driver.find_element(By.ID, "loading").is_displayed()
+        assert card.is_displayed()
+        assert driver.find_element(By.ID, "agreeCheckbox").is_selected()
+        assert driver.find_element(By.NAME, "title").get_attribute("value") == TITLE
+        assert "/dataset/upload" in driver.current_url
+    finally:
+        try:
+            _cleanup_uploaded_score(driver)
+        finally:
+            close_driver(driver)
+
+
+def test_musicxml_deletion_preserves_card_after_server_error():
+    driver = initialize_driver()
+    try:
+        card = _open_upload_with_score(driver)
+        filename = card.find_element(By.CLASS_NAME, "th-file-name").text
+        info_button = card.find_element(By.CLASS_NAME, "info-button")
+        _scroll_into_view(driver, info_button)
+        info_button.click()
+        score_title = driver.find_element(By.NAME, "musicxml_scores-0-title")
+        score_title.send_keys("Preserved score metadata")
+        _simulate_http_error(driver, "/dataset/file/delete", "Simulated deletion failure")
+        remove_button = card.find_element(By.CLASS_NAME, "remove-button")
+        _scroll_into_view(driver, remove_button)
+        remove_button.click()
+        alert = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "alerts")))
+        assert f"Could not delete {filename}. Please try again." in alert.text
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable(remove_button))
+        assert card.is_displayed()
+        assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
+        assert score_title.get_attribute("value") == "Preserved score metadata"
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
+        # Restore the real endpoint and retry deletion.
+        _cleanup_uploaded_score(driver)
+        assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+        assert driver.find_element(By.ID, "dataset_type").is_enabled()
+    finally:
+        try:
+            _cleanup_uploaded_score(driver)
+        finally:
+            close_driver(driver)

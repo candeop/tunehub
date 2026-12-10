@@ -922,3 +922,45 @@ a:hover {
     }
 
 }
+
+
+/* Dataset upload - publication and operation feedback */
+.th-publication-consent {
+    background: var(--th-background);
+    border: 1px solid var(--th-border);
+    border-radius: 10px;
+    padding: 1rem;
+}
+.th-publication-subtitle {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--th-text);
+}
+.th-publication-subtitle svg { color: var(--th-primary); width: 20px; height: 20px; }
+.th-publication-consent p { color: var(--th-muted); font-size: .875rem; }
+.th-publication-consent .form-check { margin: 0; padding-top: .75rem; border-top: 1px solid var(--th-border); }
+.th-publication-actions { display: flex; justify-content: flex-end; align-items: center; margin-top: 1.25rem; }
+#upload_button { border-radius: 6px; padding: .65rem 1rem; }
+#loading { color: var(--th-primary); font-weight: 500; }
+#loading .spinner-border { margin-right: .4rem; }
+.th-lock-help { font-size: .8rem; color: var(--th-muted); margin: .5rem 0 0; }
+.th-publication-error, .th-file-alerts {
+    color: #842029;
+    background: #FDF2F2;
+    border: 1px solid #E8B4B4;
+    border-radius: 8px;
+    padding: .85rem 1rem;
+    margin-top: 1rem;
+    overflow-wrap: anywhere;
+}
+.th-publication-error h3 { font-size: 1rem; font-weight: 600; color: inherit; margin: 0 0 .5rem; }
+.th-publication-error p, .th-file-alerts p:last-child { margin-bottom: 0; }
+.th-upload-card .form-control.error { border-color: #DC3545; }
+#test_zenodo_connection_error { border: 1px solid #E8D19A; border-radius: 10px; color: #664D03; }
+#myDropzone.th-publishing { pointer-events: none; opacity: .65; }
+@media (max-width: 575.98px) {
+    .th-publication-actions #upload_button { width: 100%; }
+}
