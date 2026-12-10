@@ -56,10 +56,7 @@
                         <select class="form-control" id="publication_type" name="publication_type" required="">
                             <option value="any" {% if filters.publication_type == 'any' %}selected{% endif %}>Any</option>
                             {% for publication_type in publication_types %}
-                            <option value="{{ publication_type.value }}"
-                                    {% if filters.publication_type == publication_type.value %}selected{% endif %}>
-                                {{ publication_type.name.replace('_', ' ').title() }}
-                            </option>
+                            <option value="{{ publication_type.value }}" {% if filters.publication_type == publication_type.value %}selected{% endif %}>{{ publication_type.name.replace('_', ' ').title() }}</option>
                             {% endfor %}
                         </select>
                     </div>

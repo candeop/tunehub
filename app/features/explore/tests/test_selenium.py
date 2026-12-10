@@ -15,6 +15,8 @@ Typing "file7" still issues five requests, but the superseded ones are
 cancelled and the page settles on the result of the full query.
 """
 
+from urllib.parse import parse_qs, urlparse
+
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -72,6 +74,20 @@ def open_explore(driver, host, query=""):
     WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "query")))
 
 
+def set_form_values(driver, values, trigger_id="author"):
+    """Set several controls at once, then trigger a single search."""
+    for field_id, value in values.items():
+        element = driver.find_element(By.ID, field_id)
+        driver.execute_script("arguments[0].value = arguments[1];", element, value)
+
+    trigger = driver.find_element(By.ID, trigger_id)
+    driver.execute_script("arguments[0].dispatchEvent(new Event('input', {bubbles: true}));", trigger)
+
+
+def current_query_params(driver):
+    return parse_qs(urlparse(driver.current_url).query)
+
+
 def test_explore_page_offers_the_whole_search_form():
     driver = initialize_driver()
     try:
@@ -88,6 +104,20 @@ def test_explore_page_offers_the_whole_search_form():
 
         assert driver.find_element(By.ID, "query").get_attribute("autofocus") is not None
         assert driver.find_element(By.ID, "clear-filters").is_displayed()
+
+        for field_id in (
+            "author",
+            "tags",
+            "date_from",
+            "date_to",
+            "min_models",
+            "max_models",
+            "min_features",
+            "max_features",
+        ):
+            field = driver.find_element(By.ID, field_id)
+            assert field.is_displayed()
+            assert field.get_attribute("value") == ""
 
         sorting = driver.find_elements(By.CSS_SELECTOR, 'input[name="sorting"]')
         assert [option.get_attribute("value") for option in sorting] == ["newest", "oldest"]
@@ -231,5 +261,90 @@ def test_a_result_card_links_to_the_dataset_and_to_its_download():
 
         download_link = card.find_element(By.CSS_SELECTOR, 'a[href^="/dataset/download/"]')
         assert "Download" in download_link.text
+    finally:
+        close_driver(driver)
+
+
+def test_advanced_filters_narrow_results_and_are_shareable():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        open_explore(driver, host)
+        wait_for_results(driver, SEEDED_DATASET_COUNT)
+
+        set_form_values(
+            driver,
+            {
+                "author": "Affiliation 3",
+                "tags": "tag1,tag2",
+                "date_from": "2000-01-01",
+                "date_to": "2999-12-31",
+                "min_models": "5",
+                "max_models": "5",
+                "min_features": "50",
+                "max_features": "50",
+            },
+        )
+
+        cards = wait_for_results(driver, 1)
+        assert card_titles(cards) == {"Sample dataset 3"}
+
+        params = current_query_params(driver)
+        assert params["author"] == ["Affiliation 3"]
+        assert params["tags"] == ["tag1,tag2"]
+        assert params["date_from"] == ["2000-01-01"]
+        assert params["date_to"] == ["2999-12-31"]
+        assert params["min_models"] == ["5"]
+        assert params["max_models"] == ["5"]
+        assert params["min_features"] == ["50"]
+        assert params["max_features"] == ["50"]
+
+        shared_url = driver.current_url
+        driver.get(shared_url)
+        cards = wait_for_results(driver, 1)
+        assert card_titles(cards) == {"Sample dataset 3"}
+        assert driver.find_element(By.ID, "author").get_attribute("value") == "Affiliation 3"
+        assert driver.find_element(By.ID, "tags").get_attribute("value") == "tag1,tag2"
+    finally:
+        close_driver(driver)
+
+
+def test_clear_filters_resets_advanced_fields_and_url():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        open_explore(driver, host)
+        wait_for_results(driver, SEEDED_DATASET_COUNT)
+
+        set_form_values(
+            driver,
+            {
+                "author": "Affiliation 3",
+                "tags": "tag1",
+                "date_from": "2000-01-01",
+                "min_models": "5",
+            },
+        )
+        wait_for_results(driver, 1)
+        assert current_query_params(driver)
+
+        driver.find_element(By.ID, "clear-filters").click()
+
+        cards = wait_for_results(driver, SEEDED_DATASET_COUNT)
+        assert card_titles(cards) == SEEDED_DATASET_TITLES
+        for field_id in (
+            "author",
+            "tags",
+            "date_from",
+            "date_to",
+            "min_models",
+            "max_models",
+            "min_features",
+            "max_features",
+        ):
+            assert driver.find_element(By.ID, field_id).get_attribute("value") == ""
+        assert driver.find_element(By.ID, "publication_type").get_attribute("value") == "any"
+        assert driver.find_element(By.CSS_SELECTOR, '[name="sorting"][value="newest"]').is_selected()
+        assert current_query_params(driver) == {}
     finally:
         close_driver(driver)
