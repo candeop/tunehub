@@ -120,8 +120,27 @@ def test_upload_page_offers_the_dataset_metadata_form():
         assert driver.find_element(By.NAME, "tags").is_displayed()
         assert driver.find_element(By.ID, "add_author").is_displayed()
 
-        # The UVL files are collected by a dropzone posting to the file
-        # endpoint, not by a plain file input.
+        # MusicXML is the default format in the upload interface.
+        dataset_type = Select(driver.find_element(By.ID, "dataset_type"))
+        assert dataset_type.first_selected_option.get_attribute("value") == "musicxml"
+
+        heading = driver.find_element(By.ID, "dataset_files_heading")
+        help_text = driver.find_element(By.ID, "dataset_files_help")
+
+        assert heading.text.strip() == "MusicXML scores"
+        assert ".musicxml" in help_text.text
+        assert "10 MB" in help_text.text
+
+        # UVL remains available as an alternative format.
+        dataset_type.select_by_value("uvl")
+        assert heading.text.strip() == "UVL models"
+        assert ".uvl" in help_text.text
+
+        dataset_type.select_by_value("musicxml")
+        assert heading.text.strip() == "MusicXML scores"
+        assert ".musicxml" in help_text.text
+
+        # Files are collected by Dropzone.
         dropzone = driver.find_element(By.ID, "myDropzone")
         assert dropzone.get_attribute("action").endswith("/dataset/file/upload")
 
@@ -129,7 +148,19 @@ def test_upload_page_offers_the_dataset_metadata_form():
         values = [option.get_attribute("value") for option in publication_type.options]
         assert "datamanagementplan" in values
 
-        # Uploading stays blocked until a UVL model has been dropped in.
+        # The author information modal can be opened and closed.
+        driver.find_element(By.CSS_SELECTOR, '[data-bs-target="#infoModal"]').click()
+
+        modal = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "infoModal")))
+
+        assert modal.find_element(By.ID, "infoModalLabel").text.strip() == "Important information"
+        assert "Tune Hub" in modal.find_element(By.CLASS_NAME, "modal-body").text
+
+        modal.find_element(By.CSS_SELECTOR, ".modal-footer button").click()
+
+        WebDriverWait(driver, 15).until(EC.invisibility_of_element_located((By.ID, "infoModal")))
+
+        # Publishing remains blocked until a file has been uploaded.
         assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
         assert not driver.find_element(By.ID, "upload_button").is_enabled()
     finally:

@@ -35,7 +35,8 @@ ds_view_record_service = DSViewRecordService()
 @dataset_bp.route("/dataset/upload", methods=["GET"])
 @login_required
 def create_dataset():
-    return render_template("dataset/upload_dataset.html", form=DataSetForm())
+    form = DataSetForm(data={"dataset_type": "musicxml"})
+    return render_template("dataset/upload_dataset.html", form=form)
 
 
 @dataset_bp.route("/dataset/upload", methods=["POST"])
