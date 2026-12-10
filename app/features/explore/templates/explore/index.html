@@ -43,95 +43,119 @@
 
                 <div class="col-12">
 
-                    <div class="row">
+                    <div class="mb-3">
+                        <label class="form-label" for="query">
+                            Search for datasets by title, description, authors, tags, UVL files...
+                        </label>
+                        <input class="form-control" id="query" name="query" required="" type="text"
+                               value="{{ filters.query }}" autofocus>
+                    </div>
 
-                        <div class="col-12">
-                            <div class="mb-3">
-                                <label class="form-label" for="query">
-                                    Search for datasets by title, description, authors, tags, UVL files...
-                                </label>
-                                <input class="form-control" id="query" name="query" required="" type="text"
-                                       value="" autofocus>
-                            </div>
-                        </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="publication_type">Filter by publication type</label>
+                        <select class="form-control" id="publication_type" name="publication_type" required="">
+                            <option value="any" {% if filters.publication_type == 'any' %}selected{% endif %}>Any</option>
+                            {% for publication_type in publication_types %}
+                            <option value="{{ publication_type.value }}"
+                                    {% if filters.publication_type == publication_type.value %}selected{% endif %}>
+                                {{ publication_type.name.replace('_', ' ').title() }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
 
-                        <div class="col-lg-6">
-                            <div class="mb-3">
-                                <label class="form-label" for="publication_type">Filter by publication
-                                    type</label>
-                                <select class="form-control" id="publication_type" name="publication_type"
-                                        required="">
-                                    <option value="any">Any</option>
-                                    <option value="none">None</option>
-                                    <option value="annotationcollection">Annotation Collection</option>
-                                    <option value="book">Book</option>
-                                    <option value="section">Book Section</option>
-                                    <option value="conferencepaper">Conference Paper</option>
-                                    <option value="datamanagementplan">Data Management Plan</option>
-                                    <option value="article">Journal Article</option>
-                                    <option value="patent">Patent</option>
-                                    <option value="preprint">Preprint</option>
-                                    <option value="deliverable">Project Deliverable</option>
-                                    <option value="milestone">Project Milestone</option>
-                                    <option value="proposal">Proposal</option>
-                                    <option value="report">Report</option>
-                                    <option value="softwaredocumentation">Software Documentation</option>
-                                    <option value="taxonomictreatment">Taxonomic Treatment</option>
-                                    <option value="technicalnote">Technical Note</option>
-                                    <option value="thesis">Thesis</option>
-                                    <option value="workingpaper">Working Paper</option>
-                                    <option value="other">Other</option>
-                                </select>
-                            </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="author">Author (name, affiliation or ORCID)</label>
+                        <input class="form-control" id="author" name="author" type="text"
+                               value="{{ filters.author }}">
+                    </div>
 
-                        </div>
-
+                    <div class="mb-3">
+                        <label class="form-label" for="tags">Tags (separate with commas; matches any tag)</label>
+                        <input class="form-control" id="tags" name="tags" type="text"
+                               value="{{ filters.tags }}" placeholder="tag1, tag2">
                     </div>
 
                     <div class="row">
-
                         <div class="col-6">
-
-                            <div>
-                                Sort results by creation date
-                                <label class="form-check">
-                                    <input class="form-check-input" type="radio" value="newest" name="sorting"
-                                           checked="">
-                                    <span class="form-check-label">
-                                      Newest first
-                                    </span>
-                                </label>
-                                <label class="form-check">
-                                    <input class="form-check-input" type="radio" value="oldest" name="sorting">
-                                    <span class="form-check-label">
-                                      Oldest first
-                                    </span>
-                                </label>
+                            <div class="mb-3">
+                                <label class="form-label" for="date_from">Publication date from</label>
+                                <input class="form-control" id="date_from" name="date_from" type="date"
+                                       value="{{ filters.date_from }}">
                             </div>
-
                         </div>
-
+                        <div class="col-6">
+                            <div class="mb-3">
+                                <label class="form-label" for="date_to">Publication date to</label>
+                                <input class="form-control" id="date_to" name="date_to" type="date"
+                                       value="{{ filters.date_to }}">
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="row">
-
-                        <div class="col-12">
-
-                            <div class="mt-3">
-
-                                <div id="authors">
-
+                    <fieldset class="mb-3">
+                        <legend class="form-label h6">Model metrics</legend>
+                        <div class="row">
+                            <div class="col-6">
+                                <div class="mb-3">
+                                    <label class="form-label" for="min_models">Minimum models</label>
+                                    <input class="form-control" id="min_models" name="min_models" type="number"
+                                           min="0" step="1" value="{{ filters.min_models }}">
                                 </div>
-
-                                <button id="clear-filters" class="btn btn-outline-primary">
-                                    <i data-feather="x-circle" style="vertical-align: middle; margin-top: -2px"></i>
-                                    Clear filters
-                                </button>
-
-
                             </div>
+                            <div class="col-6">
+                                <div class="mb-3">
+                                    <label class="form-label" for="max_models">Maximum models</label>
+                                    <input class="form-control" id="max_models" name="max_models" type="number"
+                                           min="0" step="1" value="{{ filters.max_models }}">
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="mb-3">
+                                    <label class="form-label" for="min_features">Minimum features</label>
+                                    <input class="form-control" id="min_features" name="min_features" type="number"
+                                           min="0" step="1" value="{{ filters.min_features }}">
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="mb-3">
+                                    <label class="form-label" for="max_features">Maximum features</label>
+                                    <input class="form-control" id="max_features" name="max_features" type="number"
+                                           min="0" step="1" value="{{ filters.max_features }}">
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <div class="mb-3">
+                        Sort results by creation date
+                        <label class="form-check">
+                            <input class="form-check-input" type="radio" value="newest" name="sorting"
+                                   {% if filters.sorting == 'newest' %}checked{% endif %}>
+                            <span class="form-check-label">
+                              Newest first
+                            </span>
+                        </label>
+                        <label class="form-check">
+                            <input class="form-check-input" type="radio" value="oldest" name="sorting"
+                                   {% if filters.sorting == 'oldest' %}checked{% endif %}>
+                            <span class="form-check-label">
+                              Oldest first
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="mt-3">
+
+                        <div id="authors">
 
                         </div>
+
+                        <button id="clear-filters" class="btn btn-outline-primary">
+                            <i data-feather="x-circle" style="vertical-align: middle; margin-top: -2px"></i>
+                            Clear filters
+                        </button>
+
                     </div>
 
                 </div>

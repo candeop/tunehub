@@ -1,5 +1,6 @@
 """HTTP integration tests for explore via the Flask test client."""
 
+import re
 from datetime import datetime
 
 import pytest
@@ -222,3 +223,45 @@ def test_invalid_advanced_filters_are_ignored(test_app, test_client):
         "Car Configurator",
         "Smart Home",
     ]
+
+
+def test_explore_page_prefills_advanced_filters_from_the_url(test_client):
+    response = test_client.get(
+        "/explore",
+        query_string={
+            "query": "mozart",
+            "publication_type": "book",
+            "sorting": "oldest",
+            "author": "Alice",
+            "tags": "iot,finance",
+            "date_from": "2024-01-01",
+            "date_to": "2024-12-31",
+            "min_models": "2",
+            "max_models": "10",
+            "min_features": "20",
+            "max_features": "100",
+        },
+    )
+
+    assert response.status_code == 200
+    html = response.data.decode()
+    assert 'value="mozart"' in html
+    assert 'value="Alice"' in html
+    assert 'value="iot,finance"' in html
+    assert 'value="2024-01-01"' in html
+    assert 'value="2024-12-31"' in html
+    assert 'value="2"' in html
+    assert 'value="10"' in html
+    assert 'value="20"' in html
+    assert 'value="100"' in html
+    assert re.search(r'<option value="book"[^>]*selected', html)
+    assert re.search(r'value="oldest"[^>]*checked', html)
+
+
+def test_explore_page_falls_back_to_defaults_for_unknown_filter_values(test_client):
+    response = test_client.get("/explore", query_string={"publication_type": "not-real", "sorting": "weird"})
+
+    assert response.status_code == 200
+    html = response.data.decode()
+    assert re.search(r'<option value="any"[^>]*selected', html)
+    assert re.search(r'value="newest"[^>]*checked', html)
