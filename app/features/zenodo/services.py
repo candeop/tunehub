@@ -5,12 +5,12 @@ import requests
 from dotenv import load_dotenv
 from flask import Response, jsonify
 from flask_login import current_user
-from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
 from app.features.dataset.models import BaseDataset, BaseDatasetItem
 from app.features.zenodo.repositories import ZenodoRepository
 from app.features.zenodo.urls import get_zenodo_api_url
+from app.storage import dataset_folder
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +183,10 @@ class ZenodoService(BaseService):
         filename = item.item_meta_data.filename
         data = {"name": filename}
         user_id = current_user.id if user is None else user.id
-        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
+        file_path = os.path.join(
+            dataset_folder(user_id, dataset.id),
+            filename,
+        )
 
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:

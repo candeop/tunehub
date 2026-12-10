@@ -1,8 +1,6 @@
 """End-to-end acceptance: a MusicXML dataset can be uploaded, viewed and previewed."""
 
 import io
-import os
-import shutil
 from unittest.mock import patch
 
 import pytest
@@ -36,15 +34,6 @@ def test_musicxml_dataset_round_trip(test_client):
         follow_redirects=False,
     )
     assert response.status_code in (302, 303)
-
-    # Test DB is reset between runs but uploads survive; start from a clean
-    # folder for this user so the upload/move steps are deterministic.
-    from app.features.auth.repositories import UserRepository
-
-    with test_client.application.app_context():
-        user_id = UserRepository().get_by_email("acceptance@example.com").id
-    shutil.rmtree(os.path.join("uploads", "temp", str(user_id)), ignore_errors=True)
-    shutil.rmtree(os.path.join("uploads", f"user_{user_id}"), ignore_errors=True)
 
     uploaded = test_client.post(
         "/dataset/file/upload",
