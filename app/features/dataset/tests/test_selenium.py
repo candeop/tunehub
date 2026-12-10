@@ -6,10 +6,13 @@ seeded development database rather than the test database. Run with::
 
     rosemary test dataset --e2e
 
-The tests only read: they log in as the seeded users, browse their dataset
-lists and open dataset pages by DOI. Nothing is uploaded or deleted, because
-the development database is shared and never reset between runs.
+Most tests read seeded datasets. Upload tests use uniquely named temporary
+files and remove their own uploads without publishing datasets. The shared
+development database is not reset between runs.
 """
+
+from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from selenium.webdriver.common.by import By
@@ -120,18 +123,72 @@ def test_upload_page_offers_the_dataset_metadata_form():
         assert driver.find_element(By.NAME, "tags").is_displayed()
         assert driver.find_element(By.ID, "add_author").is_displayed()
 
-        # The UVL files are collected by a dropzone posting to the file
-        # endpoint, not by a plain file input.
+        # MusicXML is the default format in the upload interface.
+        dataset_type = Select(driver.find_element(By.ID, "dataset_type"))
+        assert dataset_type.first_selected_option.get_attribute("value") == "musicxml"
+
+        heading = driver.find_element(By.ID, "dataset_files_heading")
+        help_text = driver.find_element(By.ID, "dataset_files_help")
+        dropzone_title = driver.find_element(By.ID, "dataset_dropzone_title")
+        dropzone_format = driver.find_element(By.ID, "dataset_dropzone_format")
+
+        assert heading.text.strip() == "MusicXML scores"
+        assert ".musicxml" in help_text.text
+        assert "10 MB" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your scores here"
+        assert ".musicxml" in dropzone_format.text
+        assert "10 MB" in dropzone_format.text
+
+        # UVL remains available as an alternative format.
+        dataset_type.select_by_value("uvl")
+
+        assert heading.text.strip() == "UVL models"
+        assert ".uvl" in help_text.text
+        assert "10 MB" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your models here"
+        assert ".uvl" in dropzone_format.text
+        assert "10 MB" in dropzone_format.text
+
+        # Switching back restores the MusicXML instructions.
+        dataset_type.select_by_value("musicxml")
+
+        assert heading.text.strip() == "MusicXML scores"
+        assert ".musicxml" in help_text.text
+        assert dropzone_title.text.strip() == "Drag and drop your scores here"
+        assert ".musicxml" in dropzone_format.text
+
+        # Files are collected by Dropzone.
         dropzone = driver.find_element(By.ID, "myDropzone")
         assert dropzone.get_attribute("action").endswith("/dataset/file/upload")
+        assert "th-dropzone" in dropzone.get_attribute("class").split()
+        assert dropzone.is_displayed()
 
+        # The uploaded files section is hidden until a file is uploaded.
+        assert not driver.find_element(By.ID, "uploaded_files_section").is_displayed()
+        assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+        assert driver.find_element(By.ID, "uploaded_files_count").get_attribute("textContent").strip() == "0"
+
+        # Publication types remain available.
         publication_type = Select(driver.find_element(By.NAME, "publication_type"))
         values = [option.get_attribute("value") for option in publication_type.options]
         assert "datamanagementplan" in values
 
-        # Uploading stays blocked until a UVL model has been dropped in.
+        # The author information modal can be opened and closed.
+        driver.find_element(By.CSS_SELECTOR, '[data-bs-target="#infoModal"]').click()
+
+        modal = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "infoModal")))
+
+        assert modal.find_element(By.ID, "infoModalLabel").text.strip() == "Important information"
+        assert "Tune Hub" in modal.find_element(By.CLASS_NAME, "modal-body").text
+
+        modal.find_element(By.CSS_SELECTOR, ".modal-footer button").click()
+
+        WebDriverWait(driver, 15).until(EC.invisibility_of_element_located((By.ID, "infoModal")))
+
+        # Publishing remains blocked until a file has been uploaded.
         assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
         assert not driver.find_element(By.ID, "upload_button").is_enabled()
+
     finally:
         close_driver(driver)
 
@@ -193,3 +250,87 @@ def test_an_unknown_doi_answers_with_the_not_found_page():
         assert "Page Not Found" in driver.find_element(By.CSS_SELECTOR, "p.lead").text
     finally:
         close_driver(driver)
+
+
+UVL_EXAMPLE = Path(__file__).resolve().parents[1] / "uvl_examples" / "file1.uvl"
+MUSICXML_EXAMPLE = Path(__file__).resolve().parents[2] / "musicxml" / "examples" / "score1.musicxml"
+
+
+def _open_dataset_upload(driver, dataset_type):
+    host = get_host_for_selenium_testing()
+    log_in(driver, host, "user1@example.com")
+    driver.get(f"{host}/dataset/upload")
+    Select(driver.find_element(By.ID, "dataset_type")).select_by_value(dataset_type)
+
+
+def _send_dataset_file(driver, path):
+    WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located((By.CSS_SELECTOR, "input.dz-hidden-input"))
+    ).send_keys(str(path))
+
+
+def _remove_test_uploads(driver):
+    for button in driver.find_elements(By.CSS_SELECTOR, "#file-list .remove-button"):
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", button)
+        WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button)).click()
+        WebDriverWait(driver, 15).until(EC.staleness_of(button))
+
+
+def test_uvl_upload_preserves_model_metadata_and_can_be_removed(tmp_path):
+    example = tmp_path / f"model-{uuid4().hex}.uvl"
+    example.write_bytes(UVL_EXAMPLE.read_bytes())
+    driver = initialize_driver()
+    try:
+        _open_dataset_upload(driver, "uvl")
+        _send_dataset_file(driver, example)
+        card = WebDriverWait(driver, 30).until(
+            EC.visibility_of_element_located((By.CSS_SELECTOR, "#file-list .th-file-card"))
+        )
+        assert card.find_element(By.CLASS_NAME, "th-file-name").text == example.name
+        assert "UVL" in card.find_element(By.CLASS_NAME, "th-file-details").text
+        assert card.find_element(By.NAME, "feature_models-0-uvl_filename").get_attribute("value") == example.name
+        assert not driver.find_element(By.ID, "dataset_type").is_enabled()
+        assert driver.find_element(By.ID, "uploaded_files_count").text.strip() == "1"
+        info = card.find_element(By.CLASS_NAME, "info-button")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", info)
+        info.click()
+        version = WebDriverWait(driver, 15).until(
+            EC.visibility_of_element_located((By.NAME, "feature_models-0-uvl_version"))
+        )
+        assert card.find_element(By.CLASS_NAME, "th-file-metadata-title").text == "Model metadata"
+        version.send_keys("1.0")
+        assert version.get_attribute("value") == "1.0"
+        assert card.find_element(By.CLASS_NAME, "remove-button").text.strip() == "Delete model"
+        _remove_test_uploads(driver)
+        WebDriverWait(driver, 15).until(lambda d: d.find_element(By.ID, "dataset_type").is_enabled())
+        assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
+        assert driver.find_element(By.ID, "uploaded_files_count").get_attribute("textContent").strip() == "0"
+    finally:
+        try:
+            _remove_test_uploads(driver)
+        finally:
+            close_driver(driver)
+
+
+@pytest.mark.parametrize("dataset_type", ["musicxml", "uvl"])
+def test_upload_rejects_file_from_other_dataset_type(tmp_path, dataset_type):
+    source = UVL_EXAMPLE if dataset_type == "musicxml" else MUSICXML_EXAMPLE
+    example = tmp_path / f"wrong-format-{uuid4().hex}{source.suffix}"
+    example.write_bytes(source.read_bytes())
+    driver = initialize_driver()
+    try:
+        _open_dataset_upload(driver, dataset_type)
+        _send_dataset_file(driver, example)
+        alert = WebDriverWait(driver, 30).until(EC.visibility_of_element_located((By.ID, "alerts")))
+        assert example.name in alert.text
+        assert f"Choose a .{dataset_type} file." in alert.text
+        WebDriverWait(driver, 15).until(lambda d: d.find_element(By.ID, "dataset_type").is_enabled())
+        assert not driver.find_elements(By.CSS_SELECTOR, "#file-list .th-file-card")
+        assert driver.find_element(By.ID, "uploaded_files_count").get_attribute("textContent").strip() == "0"
+        assert not driver.find_element(By.ID, "upload_dataset").is_displayed()
+        assert not driver.find_element(By.ID, "upload_button").is_enabled()
+    finally:
+        try:
+            _remove_test_uploads(driver)
+        finally:
+            close_driver(driver)

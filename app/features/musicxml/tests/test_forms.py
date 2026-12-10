@@ -119,6 +119,17 @@ def test_upload_page_exposes_the_dataset_type_selector(test_client):
         follow_redirects=False,
     )
     assert response.status_code in (302, 303)
-    body = test_client.get("/dataset/upload").get_data(as_text=True)
+
+    response = test_client.get("/dataset/upload")
+    assert response.status_code == 200
+
+    body = response.get_data(as_text=True)
+
     assert 'name="dataset_type"' in body
+    assert 'value="uvl"' in body
     assert 'value="musicxml"' in body
+    assert 'selected value="musicxml"' in body
+
+    assert "MusicXML scores" in body
+    assert "Upload your musical scores in .musicxml format." in body
+    assert "Maximum file size: 10 MB per file." in body
