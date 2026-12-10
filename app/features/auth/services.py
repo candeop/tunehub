@@ -23,7 +23,7 @@ class AuthenticationService(BaseService):
         self.user_profile_repository = UserProfileRepository()
         self.user_session_repository = UserSessionRepository()
 
-    def login(self, email, password, remember=True):
+    def login(self, email, password, remember=False):
         user = self.repository.get_by_email(email)
 
         if user is not None and user.check_password(password):
@@ -132,7 +132,7 @@ class AuthenticationService(BaseService):
             "ip_address": ip_address,
         }
 
-    def start_session(self, user: User, remember: bool = True) -> bool:
+    def start_session(self, user: User, remember: bool = False) -> bool:
         if not user.is_active:
             return False
 
@@ -157,11 +157,18 @@ class AuthenticationService(BaseService):
         g.auth_session_token = token
 
         try:
-            return login_user(
+            logged_in = login_user(
                 user,
                 remember=remember,
                 duration=lifetime if remember else None,
             )
+
+            if logged_in and not remember:
+                session["_remember"] = "clear"
+                session.pop("_remember_seconds", None)
+
+            return logged_in
+
         finally:
             g.pop("auth_session_token", None)
 

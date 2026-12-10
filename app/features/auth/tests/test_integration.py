@@ -3,9 +3,10 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from flask_login.utils import encode_cookie
 
 from app import db
-from app.features.auth.models import UserSession
+from app.features.auth.models import User, UserSession
 from app.features.auth.services import AuthenticationService
 
 pytestmark = pytest.mark.integration
@@ -233,6 +234,218 @@ def test_remember_cookie_cannot_restore_revoked_session(test_app):
         service.revoke_session(user_session)
 
     client.delete_cookie(session_cookie)
+    assert client.get_cookie(remember_cookie) is not None
+
+    with test_app.app_context():
+        response = client.get(
+            "/profile/summary",
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+        assert "/login" in response.headers["Location"]
+
+
+def test_legacy_remember_cookie_is_rejected(test_app):
+    client = test_app.test_client()
+
+    email = "legacy-cookie@example.com"
+
+    with test_app.app_context():
+        response = _signup(client, email)
+        assert response.status_code in (302, 303)
+
+        user = User.query.filter_by(email=email).first()
+
+        assert user is not None
+
+        legacy_cookie = encode_cookie(str(user.id))
+
+    legacy_client = test_app.test_client()
+
+    remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+
+    legacy_client.set_cookie(remember_cookie, legacy_cookie)
+
+    with test_app.app_context():
+        response = legacy_client.get(
+            "/profile/summary",
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+        assert "/login" in response.headers["Location"]
+
+
+def test_login_without_remember_clears_old_cookie(test_app):
+    client = test_app.test_client()
+
+    email = "clear-remember@example.com"
+
+    with test_app.app_context():
+        response = _signup(client, email)
+        assert response.status_code in (302, 303)
+
+    remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+
+    assert client.get_cookie(remember_cookie) is not None
+
+    with client.session_transaction() as browser_session:
+        token = browser_session["_user_id"]
+
+    with test_app.app_context():
+        service = AuthenticationService()
+        user_session = service.get_valid_session(token)
+        service.revoke_session(user_session)
+
+    client.delete_cookie(test_app.config["SESSION_COOKIE_NAME"])
+
+    assert client.get_cookie(remember_cookie) is not None
+
+    with test_app.app_context():
+        response = client.post(
+            "/login",
+            data={
+                "email": email,
+                "password": "testpass",
+            },
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+
+    assert client.get_cookie(remember_cookie) is None
+
+    with client.session_transaction() as browser_session:
+        assert "_user_id" in browser_session
+        assert browser_session["_user_id"] != token
+
+    with test_app.app_context():
+        assert client.get("/profile/summary").status_code == 200
+
+
+@pytest.mark.parametrize("remember", [True, False])
+def test_login_remember_me_option(test_app, remember):
+    client = test_app.test_client()
+
+    email = f"remember-option-{remember}@example.com"
+
+    with test_app.app_context():
+        response = _signup(client, email)
+        assert response.status_code in (302, 303)
+
+    with test_app.app_context():
+        client.get("/logout")
+
+    data = {
+        "email": email,
+        "password": "testpass",
+    }
+
+    if remember:
+        data["remember_me"] = "y"
+
+    with test_app.app_context():
+        response = client.post(
+            "/login",
+            data=data,
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+
+    remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+
+    assert (client.get_cookie(remember_cookie) is not None) == remember
+
+    with client.session_transaction() as browser_session:
+        assert "_user_id" in browser_session
+
+    with test_app.app_context():
+        assert client.get("/profile/summary").status_code == 200
+
+
+@pytest.mark.parametrize("remember", [True, False])
+def test_session_lifetime(test_app, remember):
+    client = test_app.test_client()
+
+    email = f"session-lifetime-{remember}@example.com"
+
+    with test_app.app_context():
+        response = _signup(client, email)
+        assert response.status_code in (302, 303)
+
+    with test_app.app_context():
+        client.get("/logout")
+
+    data = {
+        "email": email,
+        "password": "testpass",
+    }
+
+    if remember:
+        data["remember_me"] = "y"
+
+    with test_app.app_context():
+        response = client.post(
+            "/login",
+            data=data,
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+
+    with client.session_transaction() as browser_session:
+        token = browser_session["_user_id"]
+
+    with test_app.app_context():
+        service = AuthenticationService()
+        user_session = service.get_valid_session(token)
+
+        assert user_session is not None
+
+        if remember:
+            expected_lifetime = test_app.config.get(
+                "REMEMBER_COOKIE_DURATION",
+                timedelta(days=365),
+            )
+
+            if isinstance(expected_lifetime, int):
+                expected_lifetime = timedelta(seconds=expected_lifetime)
+        else:
+            expected_lifetime = test_app.permanent_session_lifetime
+
+        actual_lifetime = user_session.expires_at - user_session.created_at
+
+        assert actual_lifetime == expected_lifetime
+
+
+def test_remember_cookie_cannot_restore_expired_session(test_app):
+    client = test_app.test_client()
+
+    with test_app.app_context():
+        response = _signup(client, "expired-remember@example.com")
+        assert response.status_code in (302, 303)
+
+    with client.session_transaction() as browser_session:
+        token = browser_session["_user_id"]
+
+    remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+
+    assert client.get_cookie(remember_cookie) is not None
+
+    with test_app.app_context():
+        service = AuthenticationService()
+        user_session = service.get_valid_session(token)
+
+        assert user_session is not None
+
+        user_session.expires_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
+
+        db.session.commit()
+
+    client.delete_cookie(test_app.config["SESSION_COOKIE_NAME"])
+
     assert client.get_cookie(remember_cookie) is not None
 
     with test_app.app_context():
