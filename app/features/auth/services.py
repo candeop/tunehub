@@ -1,11 +1,9 @@
-import os
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
 
 from flask import current_app, g, request, session
 from flask_login import current_user, login_user, logout_user
-from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 from sqlalchemy import update
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
@@ -15,6 +13,7 @@ from app.features.auth.models import User, UserSession
 from app.features.auth.repositories import UserRepository, UserSessionRepository
 from app.features.profile.models import UserProfile
 from app.features.profile.repositories import UserProfileRepository
+from app.storage import user_temp_folder
 
 
 class AuthenticationService(BaseService):
@@ -77,7 +76,7 @@ class AuthenticationService(BaseService):
         return None
 
     def temp_folder_by_user(self, user: User) -> str:
-        return os.path.join(uploads_folder_name(), "temp", str(user.id))
+        return user_temp_folder(user.id)
 
     @staticmethod
     def hash_session_token(token: str) -> str:

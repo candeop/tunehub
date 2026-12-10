@@ -143,7 +143,7 @@ def test_create_cookie_registers_a_single_view_per_cookie(test_app, clean_databa
 
 
 def test_save_temp_uvl_rejects_files_that_are_not_uvl(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         result = DataSetService().save_temp_uvl(_uvl_upload("notes.txt"), owner)
@@ -155,7 +155,7 @@ def test_save_temp_uvl_rejects_files_that_are_not_uvl(test_app, clean_database, 
 
 
 def test_save_temp_uvl_disambiguates_repeated_filenames(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         service = DataSetService()
@@ -171,7 +171,7 @@ def test_save_temp_uvl_disambiguates_repeated_filenames(test_app, clean_database
 
 
 def test_delete_temp_file_removes_an_uploaded_file(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         service = DataSetService()
@@ -189,7 +189,7 @@ def test_delete_temp_file_removes_an_uploaded_file(test_app, clean_database, mon
 
 
 def test_build_download_archive_zips_the_dataset_upload_folder(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         dataset = _make_dataset(owner, title="Zippable")
@@ -209,7 +209,7 @@ def test_build_download_archive_zips_the_dataset_upload_folder(test_app, clean_d
 def test_build_download_archive_yields_an_empty_zip_when_nothing_was_uploaded(
     test_app, clean_database, monkeypatch, tmp_path
 ):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         dataset = _make_dataset(owner, title="Empty")

@@ -1,13 +1,9 @@
-"""Top-level pytest config for uvlhub.
+"""Top-level pytest configuration for Tune Hub."""
 
-- Sets ``SPLENT_APP=app`` so splent_framework's ``app_loader`` can resolve
-  ``create_app("testing")`` without relying on the user's shell environment.
-  Done before the fixtures import so the loader sees it on first call.
-- Re-exports the test fixtures shipped by splent_framework so every collected
-  test in the project picks them up. Per-feature fixtures belong in
-  ``app/features/<feature>/tests/conftest.py``.
-"""
 import os
+from tempfile import TemporaryDirectory
+
+import pytest
 
 os.environ.setdefault("SPLENT_APP", "app")
 
@@ -17,3 +13,21 @@ from splent_framework.fixtures.fixtures import (  # noqa: E402, F401
     test_client,
     test_client_module,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_test_storage(request, monkeypatch):
+    """Provide isolated storage for tests using the Flask test application."""
+    if "test_app" not in request.fixturenames:
+        yield
+        return
+
+    app = request.getfixturevalue("test_app")
+
+    if "test_client_module" in request.fixturenames:
+        yield
+        return
+
+    with TemporaryDirectory(prefix="tunehub-test-") as directory:
+        monkeypatch.setitem(app.config, "UPLOADS_ROOT", directory)
+        yield

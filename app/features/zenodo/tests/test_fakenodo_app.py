@@ -52,8 +52,8 @@ def test_dataset_upload_publishes_to_fakenodo_without_a_token(test_client, faken
     monkeypatch.setenv("ZENODO_API_URL", f"{api_origin}/api/deposit/depositions")
     monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
     # Keep every upload artifact inside the test's temporary directory.
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(test_client.application.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setitem(test_client.application.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
     user_id = _signup(test_client)
     temp_dir = tmp_path / "uploads" / "temp" / str(user_id)

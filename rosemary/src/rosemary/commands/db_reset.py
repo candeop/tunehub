@@ -3,10 +3,11 @@ import shutil
 import subprocess
 
 import click
-from flask.cli import with_appcontext
+from flask import current_app
 from sqlalchemy import MetaData
 
-from app import create_app, db
+from app import db
+from rosemary.app_context import rosemary_app_context
 from rosemary.commands.clear_uploads import clear_uploads
 
 
@@ -20,15 +21,10 @@ from rosemary.commands.clear_uploads import clear_uploads
     help="Remove all tables including 'alembic_version', clear migrations folder, and recreate migrations.",
 )
 @click.option("-y", "--yes", is_flag=True, help="Confirm the operation without prompting.")
-@with_appcontext
 def db_reset(clear_migrations, yes):
-    app = create_app()
-    with app.app_context():
-        if not yes and not click.confirm(
-            "WARNING: This will delete all data and clear uploads. Are you sure?",
-            abort=True,
-        ):
-            return
+    with rosemary_app_context():
+        if current_app.testing:
+            raise click.ClickException("Database reset is not allowed in the testing environment.")
 
         # Deletes data from all tables
         try:

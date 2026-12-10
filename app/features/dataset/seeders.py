@@ -19,6 +19,7 @@ from app.features.dataset.models import (
 )
 from app.features.hubfile.models import Hubfile
 from app.features.musicxml.services import extract_musicxml_metadata
+from app.storage import dataset_folder
 
 
 class DataSetSeeder(BaseSeeder):
@@ -119,7 +120,7 @@ class DataSetSeeder(BaseSeeder):
             dataset = next(ds for ds in seeded_datasets if ds.id == item.data_set_id)
             user_id = dataset.user_id
 
-            dest_folder = os.path.join(working_dir, "uploads", f"user_{user_id}", f"dataset_{dataset.id}")
+            dest_folder = dataset_folder(user_id, dataset.id)
             os.makedirs(dest_folder, exist_ok=True)
             shutil.copy(os.path.join(src_folder, file_name), dest_folder)
 
@@ -182,9 +183,7 @@ class DataSetSeeder(BaseSeeder):
 
             score = self.seed([MusicXMLScore(data_set_id=musicxml_dataset.id, item_meta_data_id=score_meta.id)])[0]
 
-            dest_folder = os.path.join(
-                os.getenv("WORKING_DIR", ""), "uploads", f"user_{user2.id}", f"dataset_{musicxml_dataset.id}"
-            )
+            dest_folder = dataset_folder(user2.id, musicxml_dataset.id)
             os.makedirs(dest_folder, exist_ok=True)
             shutil.copy(source, dest_folder)
             file_path = os.path.join(dest_folder, file_name)
