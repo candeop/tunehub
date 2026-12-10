@@ -1,6 +1,7 @@
 """HTTP integration tests for auth via the Flask test client."""
 
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from flask_login.utils import encode_cookie
@@ -456,3 +457,274 @@ def test_remember_cookie_cannot_restore_expired_session(test_app):
 
         assert response.status_code in (302, 303)
         assert "/login" in response.headers["Location"]
+
+
+def _session_request(test_app, client, method, path, **kwargs):
+    with test_app.app_context():
+        return client.open(path, method=method, **kwargs)
+
+
+def _get_sessions(test_app, client):
+    response = _session_request(test_app, client, "GET", "/profile/sessions")
+
+    assert response.status_code == 200
+
+    return response.get_json()
+
+
+def _get_current_session_id(test_app, client):
+    data = _get_sessions(test_app, client)
+
+    current_sessions = [item for item in data["sessions"] if item["is_current"]]
+
+    assert len(current_sessions) == 1
+
+    return current_sessions[0]["id"]
+
+
+@pytest.fixture
+def session_clients(test_app):
+    first_client = test_app.test_client()
+    second_client = test_app.test_client()
+    foreign_client = test_app.test_client()
+
+    email = f"sessions-{uuid4().hex}@example.com"
+    foreign_email = f"foreign-{uuid4().hex}@example.com"
+
+    with test_app.app_context():
+        response = _signup(first_client, email)
+        assert response.status_code in (302, 303)
+
+    with test_app.app_context():
+        response = second_client.post(
+            "/login",
+            data={
+                "email": email,
+                "password": "testpass",
+                "remember_me": "y",
+            },
+            follow_redirects=False,
+        )
+
+        assert response.status_code in (302, 303)
+
+    with test_app.app_context():
+        response = _signup(foreign_client, foreign_email)
+        assert response.status_code in (302, 303)
+
+    return first_client, second_client, foreign_client
+
+
+def test_list_active_sessions(test_app, session_clients):
+    first_client, second_client, foreign_client = session_clients
+
+    first_id = _get_current_session_id(test_app, first_client)
+    second_id = _get_current_session_id(test_app, second_client)
+    foreign_id = _get_current_session_id(test_app, foreign_client)
+
+    assert first_id != second_id
+    assert foreign_id not in (first_id, second_id)
+
+    data = _get_sessions(test_app, first_client)
+
+    sessions_by_id = {item["id"]: item for item in data["sessions"]}
+
+    assert set(sessions_by_id) == {first_id, second_id}
+
+    assert sessions_by_id[first_id]["is_current"] is True
+    assert sessions_by_id[second_id]["is_current"] is False
+
+    assert data["csrf_token"]
+
+    for item in data["sessions"]:
+        assert "token" not in item
+        assert "token_hash" not in item
+
+    response = _session_request(test_app, first_client, "GET", "/profile/sessions")
+
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_revoke_session_endpoint(test_app, session_clients):
+    first_client, second_client, foreign_client = session_clients
+
+    second_id = _get_current_session_id(test_app, second_client)
+    data = _get_sessions(test_app, first_client)
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        f"/profile/sessions/{second_id}/revoke",
+        headers={"X-CSRFToken": data["csrf_token"]},
+    )
+
+    assert response.status_code == 200
+
+    remaining = _get_sessions(test_app, first_client)
+
+    assert len(remaining["sessions"]) == 1
+    assert remaining["sessions"][0]["is_current"] is True
+
+    response = _session_request(
+        test_app,
+        second_client,
+        "GET",
+        "/profile/summary",
+        follow_redirects=False,
+    )
+
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["Location"]
+
+    assert _session_request(test_app, first_client, "GET", "/profile/summary").status_code == 200
+
+    assert _session_request(test_app, foreign_client, "GET", "/profile/summary").status_code == 200
+
+
+def test_revoke_session_endpoint_restrictions(test_app, session_clients):
+    first_client, second_client, foreign_client = session_clients
+
+    current_id = _get_current_session_id(test_app, first_client)
+    foreign_id = _get_current_session_id(test_app, foreign_client)
+
+    data = _get_sessions(test_app, first_client)
+
+    headers = {"X-CSRFToken": data["csrf_token"]}
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        f"/profile/sessions/{current_id}/revoke",
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        f"/profile/sessions/{foreign_id}/revoke",
+        headers=headers,
+    )
+
+    assert response.status_code == 404
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        "/profile/sessions/999999999/revoke",
+        headers=headers,
+    )
+
+    assert response.status_code == 404
+
+    for client in (first_client, second_client, foreign_client):
+        assert _session_request(test_app, client, "GET", "/profile/summary").status_code == 200
+
+
+def test_revoke_other_sessions_endpoint(test_app, session_clients):
+    first_client, second_client, foreign_client = session_clients
+
+    current_id = _get_current_session_id(test_app, first_client)
+
+    data = _get_sessions(test_app, first_client)
+
+    headers = {"X-CSRFToken": data["csrf_token"]}
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        "/profile/sessions/revoke-others",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["revoked_count"] == 1
+
+    remaining = _get_sessions(test_app, first_client)
+
+    assert len(remaining["sessions"]) == 1
+    assert remaining["sessions"][0]["id"] == current_id
+    assert remaining["sessions"][0]["is_current"] is True
+
+    response = _session_request(
+        test_app,
+        second_client,
+        "GET",
+        "/profile/summary",
+        follow_redirects=False,
+    )
+
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["Location"]
+
+    assert _session_request(test_app, foreign_client, "GET", "/profile/summary").status_code == 200
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        "/profile/sessions/revoke-others",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["revoked_count"] == 0
+
+
+@pytest.mark.parametrize("endpoint", ["single", "all"])
+@pytest.mark.parametrize("csrf_token", [None, "invalid-token"])
+def test_session_revocation_requires_csrf(test_app, session_clients, endpoint, csrf_token):
+    first_client, second_client, _ = session_clients
+
+    second_id = _get_current_session_id(test_app, second_client)
+
+    if endpoint == "single":
+        path = f"/profile/sessions/{second_id}/revoke"
+    else:
+        path = "/profile/sessions/revoke-others"
+
+    headers = {}
+
+    if csrf_token is not None:
+        headers["X-CSRFToken"] = csrf_token
+
+    response = _session_request(
+        test_app,
+        first_client,
+        "POST",
+        path,
+        headers=headers,
+    )
+
+    assert response.status_code == 400
+
+    assert _session_request(test_app, second_client, "GET", "/profile/summary").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/profile/sessions"),
+        ("POST", "/profile/sessions/1/revoke"),
+        ("POST", "/profile/sessions/revoke-others"),
+    ],
+)
+def test_session_endpoints_require_authentication(test_app, method, path):
+    client = test_app.test_client()
+
+    response = _session_request(
+        test_app,
+        client,
+        method,
+        path,
+        follow_redirects=False,
+    )
+
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["Location"]

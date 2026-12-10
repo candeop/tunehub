@@ -5,6 +5,7 @@ from hashlib import sha256
 from unittest.mock import patch
 
 import pytest
+from flask import session
 from sqlalchemy.exc import OperationalError
 
 from app.features.auth.repositories import UserRepository
@@ -281,3 +282,185 @@ def test_revoke_session_retry_limit(test_app, clean_database):
             assert mocked_rollback.call_count == 3
 
         assert service.get_valid_session(token) is not None
+
+
+def test_get_current_session(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="current-session@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        token = session.get("_user_id")
+
+        current_session = service.get_current_session()
+        expected_session = service.get_valid_session(token)
+
+        assert current_session is not None
+        assert current_session.id == expected_session.id
+        assert current_session.user_id == user.id
+
+
+def test_get_active_sessions(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="active-sessions@example.com",
+            password="secret",
+        )
+
+        other_user = UserRepository().create(
+            email="another-user@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        current_session = service.get_current_session()
+
+        other_token = _create_test_session(service, user)
+        other_session = service.get_valid_session(other_token)
+
+        expired_token = _create_test_session(
+            service,
+            user,
+            lifetime=timedelta(days=-1),
+        )
+
+        revoked_token = _create_test_session(service, user)
+        service.revoke_session(service.get_valid_session(revoked_token))
+
+        _create_test_session(service, other_user)
+
+        sessions = service.get_active_sessions()
+
+        assert len(sessions) == 2
+
+        sessions_by_id = {item["id"]: item for item in sessions}
+
+        assert set(sessions_by_id) == {
+            current_session.id,
+            other_session.id,
+        }
+
+        assert sessions_by_id[current_session.id]["is_current"] is True
+        assert sessions_by_id[other_session.id]["is_current"] is False
+
+        assert service.get_valid_session(expired_token) is None
+        assert service.get_valid_session(revoked_token) is None
+
+        for item in sessions:
+            assert "token_hash" not in item
+            assert "token" not in item
+
+
+def test_revoke_other_session(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="revoke-other@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        current_token = session.get("_user_id")
+
+        token = _create_test_session(service, user)
+        other_session = service.get_valid_session(token)
+
+        result = service.revoke_other_session(other_session.id)
+
+        assert result == "revoked"
+        assert service.get_valid_session(token) is None
+        assert service.get_valid_session(current_token) is not None
+
+
+def test_cannot_revoke_current_session(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="protect-current@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        current_session = service.get_current_session()
+        current_token = session.get("_user_id")
+
+        result = service.revoke_other_session(current_session.id)
+
+        assert result == "current_session"
+        assert service.get_valid_session(current_token) is not None
+
+
+def test_cannot_revoke_another_users_session(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="owner@example.com",
+            password="secret",
+        )
+
+        other_user = UserRepository().create(
+            email="other-owner@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        token = _create_test_session(service, other_user)
+        other_session = service.get_valid_session(token)
+
+        result = service.revoke_other_session(other_session.id)
+
+        assert result == "not_found"
+        assert service.get_valid_session(token) is not None
+
+
+def test_revoke_other_sessions(test_app, clean_database):
+    with test_app.test_request_context():
+        service = AuthenticationService()
+
+        user = UserRepository().create(
+            email="revoke-all@example.com",
+            password="secret",
+        )
+
+        other_user = UserRepository().create(
+            email="unaffected@example.com",
+            password="secret",
+        )
+
+        assert service.start_session(user) is True
+
+        current_token = session.get("_user_id")
+
+        token1 = _create_test_session(service, user)
+        token2 = _create_test_session(service, user)
+
+        foreign_token = _create_test_session(
+            service,
+            other_user,
+        )
+
+        revoked_count = service.revoke_other_sessions()
+
+        assert revoked_count == 2
+
+        assert service.get_valid_session(token1) is None
+        assert service.get_valid_session(token2) is None
+
+        assert service.get_valid_session(current_token) is not None
+        assert service.get_valid_session(foreign_token) is not None
+
+        assert service.revoke_other_sessions() == 0
