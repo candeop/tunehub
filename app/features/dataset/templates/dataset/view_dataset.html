@@ -117,25 +117,12 @@
                             </span>
                         </div>
 
-                        {% if FLASK_ENV == 'production' %}
-                            <div class="col-md-8 col-12">
-                                <a href="https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
-                                    https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
-                                </a>
-                            </div>
-                        {% elif FLASK_ENV == 'development' %}
-                            <div class="col-md-8 col-12">
-                                <a href="https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
-                                    https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
-                                </a>
-                            </div>
-                        {% else %}
-                            <div class="col-md-8 col-12">
-                                <a href="https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
-                                    https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
-                                </a>
-                            </div>
-                        {% endif %}
+                        {% set record_url = zenodo_record_url(dataset.ds_meta_data.deposition_id) %}
+                        <div class="col-md-8 col-12">
+                            <a href="{{ record_url }}" target="_blank">
+                                {{ record_url }}
+                            </a>
+                        </div>
 
                 </div>
                 {% endif %}
@@ -239,7 +226,9 @@
 
                 <div class="row">
                     <div class="col-12 d-flex justify-content-between align-items-center">
-                        <h4 style="margin-bottom: 0px">UVL models</h4>
+                        <h4 style="margin-bottom: 0px">
+                            {% if dataset.type == 'uvl' %}UVL models{% else %}{{ dataset.type_label }} scores{% endif %}
+                        </h4>
                         <h4 style="margin-bottom: 0px;"><span class="badge bg-dark">{{ dataset.get_files_count() }}</span></h4>
                     </div>
                 </div>
@@ -275,6 +264,7 @@
                                     <i data-feather="eye"></i> View
                                 </button>
 
+                                {% if dataset.type == 'uvl' %}
                                 <div class="btn-group" role="group">
                                     <button id="btnGroupDrop{{ file.id }}" type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style=" border-radius: 5px;">
                                         <i data-feather="check"></i> Check
@@ -316,8 +306,13 @@
                                         </li>
                                     </ul>
                                 </div>
-                                
-                                
+                                {% else %}
+                                <button onclick="previewMusicXML('{{ file.id }}')" class="btn btn-outline-primary btn-sm" style="border-radius: 5px;">
+                                    <i data-feather="eye"></i> Preview metadata &amp; XML
+                                </button>
+                                <div id="preview_{{ file.id }}" class="mt-2"></div>
+                                {% endif %}
+
 
                             </div>
                         </div>
@@ -384,6 +379,26 @@
                 modal.show();
             })
             .catch(error => console.error('Error loading file:', error));
+    }
+
+    function previewMusicXML(fileId) {
+        const target = document.getElementById('preview_' + fileId);
+        target.textContent = 'Loading preview...';
+        fetch(`/musicxml/preview/${fileId}`)
+            .then(response => response.json().then(data => ({status: response.status, data})))
+            .then(({status, data}) => {
+                target.textContent = '';
+                if (status !== 200) {
+                    target.textContent = data.error || 'Preview failed';
+                    return;
+                }
+                const pre = document.createElement('pre');
+                pre.style.maxHeight = '300px';
+                pre.style.overflowY = 'auto';
+                pre.textContent = JSON.stringify(data, null, 2);
+                target.appendChild(pre);
+            })
+            .catch(error => target.textContent = 'Error loading preview: ' + error);
     }
 
     function showLoading() {

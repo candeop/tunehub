@@ -1,5 +1,5 @@
 from flask import redirect, render_template, request, url_for
-from flask_login import current_user, login_user, logout_user
+from flask_login import current_user
 from splent_framework.utils.form_helpers import form_error
 
 from app.features.auth import auth_bp
@@ -23,7 +23,10 @@ def show_signup_form():
             return form_error("auth/signup_form.html", form, {"email": [f"{email} in use"]})
 
         user = authentication_service.create_with_profile(**form.data)
-        login_user(user, remember=True)
+
+        if not authentication_service.start_session(user, remember=True):
+            return redirect(url_for("auth.login"))
+
         return redirect(url_for("public.index"))
 
     return render_template("auth/signup_form.html", form=form)
@@ -36,7 +39,11 @@ def login():
 
     form = LoginForm()
     if request.method == "POST" and form.validate_on_submit():
-        if authentication_service.login(form.email.data, form.password.data):
+        if authentication_service.login(
+            form.email.data,
+            form.password.data,
+            remember=form.remember_me.data,
+        ):
             return redirect(url_for("public.index"))
         return form_error("auth/login_form.html", form, {"credentials": ["Invalid credentials"]})
 
@@ -45,5 +52,5 @@ def login():
 
 @auth_bp.route("/logout")
 def logout():
-    logout_user()
+    authentication_service.logout()
     return redirect(url_for("public.index"))

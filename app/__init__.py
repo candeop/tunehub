@@ -13,6 +13,7 @@ from splent_framework.nav.nav_registry import get_nav_items
 from sqlalchemy.engine import make_url
 
 from app.feature_loader import register_features
+from app.storage import configure_storage
 
 load_dotenv()
 
@@ -30,6 +31,7 @@ def create_app(config_name: str = "development") -> Flask:
     app = Flask(__name__)
 
     ConfigManager(app).load_config(config_name=config_name)
+    configure_storage(app, config_name)
     _apply_database_port(app)
     db.init_app(app)
     migrate.init_app(app, db)

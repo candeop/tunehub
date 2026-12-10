@@ -13,6 +13,7 @@ features = [
     "featuremodel",
     "flamapy",
     "hubfile",
+    "musicxml",
     "profile",
     "public",
     "team",
@@ -42,9 +43,12 @@ target-version = ["py313"]
 line_length = 120
 profile = "black"
 
-[tool.flake8]
-max-line-length = 120
-extend-ignore = ["E203", "W503"]
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E203"]
 
 # --------------------
 # Testing

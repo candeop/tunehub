@@ -32,6 +32,7 @@ SEEDED_DATASET_TITLES = {
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    "Sample MusicXML dataset",
 }
 SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
 

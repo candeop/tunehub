@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
 from flask import request
+from sqlalchemy.orm import synonym
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 
 
 class Hubfile(db.Model):
@@ -13,7 +14,11 @@ class Hubfile(db.Model):
     name = db.Column(db.String(120), nullable=False)
     checksum = db.Column(db.String(120), nullable=False)
     size = db.Column(db.Integer, nullable=False)
-    feature_model_id = db.Column(db.Integer, db.ForeignKey("feature_model.id"), nullable=False)
+    item_id = db.Column(db.Integer, db.ForeignKey("dataset_item.id"), nullable=False)
+
+    # Backwards-compatible names from the UVL-only schema.
+    feature_model_id = synonym("item_id")
+    feature_model = synonym("item")
 
     def get_formatted_size(self):
         from app.features.dataset.services import SizeService
@@ -25,7 +30,7 @@ class Hubfile(db.Model):
 
         return HubfileService().get_owner_user_by_hubfile(self)
 
-    def get_dataset(self) -> DataSet:
+    def get_dataset(self) -> BaseDataset:
         from app.features.hubfile.services import HubfileService
 
         return HubfileService().get_dataset_by_hubfile(self)

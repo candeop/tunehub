@@ -1,16 +1,17 @@
 import logging
 import os
+from io import BytesIO
 
 import requests
 from dotenv import load_dotenv
 from flask import Response, jsonify
 from flask_login import current_user
-from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.models import DataSet
-from app.features.featuremodel.models import FeatureModel
+from app.features.dataset.models import BaseDataset, BaseDatasetItem
 from app.features.zenodo.repositories import ZenodoRepository
+from app.features.zenodo.urls import get_zenodo_api_url
+from app.storage import dataset_folder
 
 logger = logging.getLogger(__name__)
 
@@ -21,14 +22,7 @@ class ZenodoService(BaseService):
 
     def get_zenodo_url(self):
 
-        FLASK_ENV = os.getenv("FLASK_ENV", "development")
-
-        if FLASK_ENV == "production":
-            default_url = "https://zenodo.org/api/deposit/depositions"
-        else:
-            default_url = "https://sandbox.zenodo.org/api/deposit/depositions"
-
-        return os.getenv("ZENODO_API_URL", default_url)
+        return get_zenodo_api_url()
 
     def get_zenodo_access_token(self):
         return os.getenv("ZENODO_ACCESS_TOKEN")
@@ -52,70 +46,68 @@ class ZenodoService(BaseService):
 
     def test_full_connection(self) -> Response:
         """
-        Test the connection with Zenodo by creating a deposition, uploading an empty test file, and deleting the
-        deposition.
-
-        Returns:
-            bool: True if the connection, upload, and deletion are successful, False otherwise.
+        Test the connection with Zenodo by creating a deposition,
+        uploading a test file, and deleting the deposition.
         """
-
         success = True
-        messages = []  # List to store messages
+        messages = []
 
-        # Create a test file
-        working_dir = os.getenv("WORKING_DIR", "")
-        file_path = os.path.join(working_dir, "test_file.txt")
-        with open(file_path, "w") as f:
-            f.write("This is a test file with some content.")
-
-        try:
-            # Step 1: Create a deposition on Zenodo
-            data = {
-                "metadata": {
-                    "title": "Test Deposition",
-                    "upload_type": "dataset",
-                    "description": "This is a test deposition created via Zenodo API",
-                    "creators": [{"name": "John Doe"}],
-                }
+        # Step 1: Create a deposition on Zenodo
+        data = {
+            "metadata": {
+                "title": "Test Deposition",
+                "upload_type": "dataset",
+                "description": "This is a test deposition created via Zenodo API",
+                "creators": [{"name": "John Doe"}],
             }
+        }
 
-            response = requests.post(self.ZENODO_API_URL, json=data, params=self.params, headers=self.headers)
+        response = requests.post(
+            self.ZENODO_API_URL,
+            json=data,
+            params=self.params,
+            headers=self.headers,
+        )
 
-            if response.status_code != 201:
-                return jsonify(
-                    {
-                        "success": False,
-                        "messages": [
-                            f"Failed to create test deposition on Zenodo. Response code: {response.status_code}"
-                        ],
-                    }
-                )
+        if response.status_code != 201:
+            return jsonify(
+                {
+                    "success": False,
+                    "messages": [f"Failed to create test deposition on Zenodo. Response code: {response.status_code}"],
+                }
+            )
 
-            deposition_id = response.json()["id"]
+        deposition_id = response.json()["id"]
 
-            # Step 2: Upload a test file to the deposition
-            data = {"name": "test_file.txt"}
-            publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
-            with open(file_path, "rb") as file:
-                response = requests.post(publish_url, params=self.params, data=data, files={"file": file})
+        # Step 2: Upload a test file from memory
+        data = {"name": "test_file.txt"}
+        publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
 
-            logger.info(f"Publish URL: {publish_url}")
-            logger.info(f"Response Status Code: {response.status_code}")
-            logger.info(f"Response Content: {response.content}")
+        with BytesIO(b"This is a test file with some content.") as file:
+            response = requests.post(
+                publish_url,
+                params=self.params,
+                data=data,
+                files={"file": ("test_file.txt", file)},
+            )
 
-            if response.status_code != 201:
-                messages.append(f"Failed to upload test file to Zenodo. Response code: {response.status_code}")
-                success = False
+        logger.info(f"Publish URL: {publish_url}")
+        logger.info(f"Response Status Code: {response.status_code}")
+        logger.info(f"Response Content: {response.content}")
 
-            # Step 3: Delete the deposition
-            response = requests.delete(f"{self.ZENODO_API_URL}/{deposition_id}", params=self.params)
+        if response.status_code != 201:
+            messages.append(f"Failed to upload test file to Zenodo. Response code: {response.status_code}")
+            success = False
 
-            if response.status_code != 204:
-                messages.append(f"Failed to delete test deposition on Zenodo. Response code: {response.status_code}")
-                success = False
-        finally:
-            if os.path.exists(file_path):
-                os.remove(file_path)
+        # Step 3: Delete the deposition
+        response = requests.delete(
+            f"{self.ZENODO_API_URL}/{deposition_id}",
+            params=self.params,
+        )
+
+        if response.status_code != 204:
+            messages.append(f"Failed to delete test deposition on Zenodo. Response code: {response.status_code}")
+            success = False
 
         return jsonify({"success": success, "messages": messages})
 
@@ -131,12 +123,12 @@ class ZenodoService(BaseService):
             raise Exception("Failed to get depositions")
         return response.json()
 
-    def create_new_deposition(self, dataset: DataSet) -> dict:
+    def create_new_deposition(self, dataset: BaseDataset) -> dict:
         """
         Create a new deposition in Zenodo.
 
         Args:
-            dataset (DataSet): The DataSet object containing the metadata of the deposition.
+            dataset (BaseDataset): The dataset containing the metadata of the deposition.
 
         Returns:
             dict: The response in JSON format with the details of the created deposition.
@@ -161,7 +153,8 @@ class ZenodoService(BaseService):
             ],
             "keywords": (
                 ["uvlhub"] if not dataset.ds_meta_data.tags else dataset.ds_meta_data.tags.split(", ") + ["uvlhub"]
-            ),
+            )
+            + ([] if dataset.type == "uvl" else [dataset.type]),
             "access_right": "open",
             "license": "CC-BY-4.0",
         }
@@ -174,22 +167,25 @@ class ZenodoService(BaseService):
             raise Exception(error_message)
         return response.json()
 
-    def upload_file(self, dataset: DataSet, deposition_id: int, feature_model: FeatureModel, user=None) -> dict:
+    def upload_file(self, dataset: BaseDataset, deposition_id: int, item: BaseDatasetItem, user=None) -> dict:
         """
         Upload a file to a deposition in Zenodo.
 
         Args:
             deposition_id (int): The ID of the deposition in Zenodo.
-            feature_model (FeatureModel): The FeatureModel object representing the feature model.
-            user (FeatureModel): The User object representing the file owner.
+            item (BaseDatasetItem): The dataset item whose file is uploaded.
+            user (User): The User object representing the file owner.
 
         Returns:
             dict: The response in JSON format with the details of the uploaded file.
         """
-        uvl_filename = feature_model.fm_meta_data.uvl_filename
-        data = {"name": uvl_filename}
+        filename = item.item_meta_data.filename
+        data = {"name": filename}
         user_id = current_user.id if user is None else user.id
-        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", uvl_filename)
+        file_path = os.path.join(
+            dataset_folder(user_id, dataset.id),
+            filename,
+        )
 
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:

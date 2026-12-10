@@ -9,21 +9,24 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import DataSet, DSMetaData, DSViewRecord
+from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, PublicationType
+from app.features.dataset.registry import dataset_type_registry
 from app.features.dataset.repositories import (
     AuthorRepository,
+    DatasetItemRepository,
     DataSetRepository,
     DOIMappingRepository,
     DSDownloadRecordRepository,
     DSMetaDataRepository,
     DSViewRecordRepository,
+    ItemMetaDataRepository,
 )
-from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
     HubfileRepository,
     HubfileViewRecordRepository,
 )
+from app.storage import dataset_folder
 
 logger = logging.getLogger(__name__)
 
@@ -39,36 +42,42 @@ def calculate_checksum_and_size(file_path):
 class DataSetService(BaseService):
     def __init__(self):
         super().__init__(DataSetRepository())
-        self.feature_model_repository = FeatureModelRepository()
+        self.item_repository = DatasetItemRepository()
         self.author_repository = AuthorRepository()
         self.dsmetadata_repository = DSMetaDataRepository()
-        self.fmmetadata_repository = FMMetaDataRepository()
+        self.item_metadata_repository = ItemMetaDataRepository()
         self.dsdownloadrecord_repository = DSDownloadRecordRepository()
         self.hubfiledownloadrecord_repository = HubfileDownloadRecordRepository()
         self.hubfilerepository = HubfileRepository()
         self.dsviewrecord_repostory = DSViewRecordRepository()
         self.hubfileviewrecord_repository = HubfileViewRecordRepository()
 
-    def move_feature_models(self, dataset: DataSet):
+        # Backwards-compatible aliases for the UVL-only names.
+        self.feature_model_repository = self.item_repository
+        self.fmmetadata_repository = self.item_metadata_repository
+
+    def move_dataset_items(self, dataset: BaseDataset):
         current_user = AuthenticationService().get_authenticated_user()
         source_dir = current_user.temp_folder()
 
-        working_dir = os.getenv("WORKING_DIR", "")
-        dest_dir = os.path.join(working_dir, "uploads", f"user_{current_user.id}", f"dataset_{dataset.id}")
+        dest_dir = dataset_folder(current_user.id, dataset.id)
 
         os.makedirs(dest_dir, exist_ok=True)
 
-        for feature_model in dataset.feature_models:
-            uvl_filename = feature_model.fm_meta_data.uvl_filename
-            shutil.move(os.path.join(source_dir, uvl_filename), dest_dir)
+        for item in dataset.items:
+            filename = item.item_meta_data.filename
+            shutil.move(os.path.join(source_dir, filename), dest_dir)
 
-    def get_synchronized(self, current_user_id: int) -> DataSet:
+    # Backwards-compatible alias.
+    move_feature_models = move_dataset_items
+
+    def get_synchronized(self, current_user_id: int) -> list[BaseDataset]:
         return self.repository.get_synchronized(current_user_id)
 
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
+    def get_unsynchronized(self, current_user_id: int) -> list[BaseDataset]:
         return self.repository.get_unsynchronized(current_user_id)
 
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> BaseDataset:
         return self.repository.get_unsynchronized_dataset(current_user_id, dataset_id)
 
     def latest_synchronized(self):
@@ -89,7 +98,8 @@ class DataSetService(BaseService):
     def total_dataset_views(self) -> int:
         return self.dsviewrecord_repostory.total_dataset_views()
 
-    def create_from_form(self, form, current_user) -> DataSet:
+    def create_from_form(self, form, current_user) -> BaseDataset:
+        dataset_type = form.get_dataset_type() if hasattr(form, "get_dataset_type") else "uvl"
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",
             "affiliation": current_user.profile.affiliation,
@@ -102,27 +112,69 @@ class DataSetService(BaseService):
                 author = self.author_repository.create(commit=False, ds_meta_data_id=dsmetadata.id, **author_data)
                 dsmetadata.authors.append(author)
 
-            dataset = self.create(commit=False, user_id=current_user.id, ds_meta_data_id=dsmetadata.id)
+            dataset = self.create(
+                commit=False,
+                dataset_type=dataset_type,
+                user_id=current_user.id,
+                ds_meta_data_id=dsmetadata.id,
+            )
 
-            for feature_model in form.feature_models:
-                uvl_filename = feature_model.uvl_filename.data
-                fmmetadata = self.fmmetadata_repository.create(commit=False, **feature_model.get_fmmetadata())
-                for author_data in feature_model.get_authors():
-                    author = self.author_repository.create(commit=False, fm_meta_data_id=fmmetadata.id, **author_data)
-                    fmmetadata.authors.append(author)
+            item_forms = form.get_item_forms(dataset_type) if hasattr(form, "get_item_forms") else form.feature_models
+            for item_form in item_forms:
+                filename = item_form.filename.data
+                metadata_values = dict(item_form.get_item_metadata())
 
-                fm = self.feature_model_repository.create(
-                    commit=False, data_set_id=dataset.id, fm_meta_data_id=fmmetadata.id
+                # Extract before inserting: the metadata columns are NOT NULL,
+                # so defaults must be filled before the first flush.
+                extractor = dataset_type_registry.metadata_extractor(dataset_type)
+                extracted = None
+                if extractor is not None:
+                    extracted = extractor(os.path.join(current_user.temp_folder(), filename))
+                    if not metadata_values.get("title"):
+                        metadata_values["title"] = extracted.get("title") or filename
+                    if not metadata_values.get("description"):
+                        metadata_values["description"] = extracted.get("description") or f"Uploaded {dataset_type} file"
+                    if not metadata_values.get("tags"):
+                        metadata_values["tags"] = dataset_type
+                    metadata_values["musicxml_metadata"] = extracted
+
+                if not metadata_values.get("title"):
+                    metadata_values["title"] = filename
+                if not metadata_values.get("description"):
+                    metadata_values["description"] = f"Uploaded {dataset_type} file"
+                if not metadata_values.get("publication_type"):
+                    metadata_values["publication_type"] = PublicationType.NONE.name
+
+                item_metadata = self.item_metadata_repository.create(commit=False, **metadata_values)
+
+                for author_data in item_form.get_authors():
+                    author = self.author_repository.create(
+                        commit=False, item_meta_data_id=item_metadata.id, **author_data
+                    )
+                    item_metadata.authors.append(author)
+
+                if extracted and not item_form.get_authors():
+                    for name in extracted.get("composers", []):
+                        author = self.author_repository.create(
+                            commit=False, item_meta_data_id=item_metadata.id, name=name
+                        )
+                        item_metadata.authors.append(author)
+
+                item = self.item_repository.create(
+                    commit=False,
+                    item_type=dataset_type,
+                    data_set_id=dataset.id,
+                    item_meta_data_id=item_metadata.id,
                 )
 
-                # associated files in feature model
-                file_path = os.path.join(current_user.temp_folder(), uvl_filename)
+                # Associated file for this dataset item.
+                file_path = os.path.join(current_user.temp_folder(), filename)
                 checksum, size = calculate_checksum_and_size(file_path)
 
                 file = self.hubfilerepository.create(
-                    commit=False, name=uvl_filename, checksum=checksum, size=size, feature_model_id=fm.id
+                    commit=False, name=filename, checksum=checksum, size=size, item_id=item.id
                 )
-                fm.files.append(file)
+                item.files.append(file)
             self.repository.session.commit()
         except Exception as exc:
             logger.info(f"Exception creating dataset from form...: {exc}")
@@ -133,13 +185,20 @@ class DataSetService(BaseService):
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
 
-    def save_temp_uvl(self, file, current_user) -> dict:
-        """Persist an uploaded UVL file under the current user's temp folder.
+    def save_temp_file(self, file, current_user, dataset_type: str = "uvl") -> dict:
+        """Persist a temp upload for *dataset_type* after validating it.
 
-        Disambiguates collisions by appending ``" (n)"`` until the name is
-        free. Returns a result dict the route turns into JSON.
+        The accepted extension is looked up in the type registry, so adding a
+        new dataset type does not require a new route. Collisions are
+        disambiguated by appending ``" (n)"`` to the filename.
         """
-        if not file or not file.filename.endswith(".uvl"):
+        try:
+            entry = dataset_type_registry.get(dataset_type)
+        except ValueError:
+            return {"status": "error", "code": 400, "message": "No valid file"}
+
+        extension = os.path.splitext(file.filename or "")[1].lower() if file else ""
+        if not file or dataset_type_registry.type_for_extension(extension) != dataset_type:
             return {"status": "error", "code": 400, "message": "No valid file"}
 
         temp_folder = current_user.temp_folder()
@@ -160,12 +219,22 @@ class DataSetService(BaseService):
         except Exception as exc:
             return {"status": "error", "code": 500, "message": str(exc)}
 
+        validator = entry.validator
+        if validator is not None:
+            errors = validator(target)
+            if errors:
+                os.remove(target)
+                return {"status": "error", "code": 400, "message": errors[0]}
+
         return {
             "status": "ok",
             "code": 200,
-            "message": "UVL uploaded and validated successfully",
+            "message": f"{entry.label} uploaded and validated successfully",
             "filename": filename,
         }
+
+    # Legacy name used by the original UVL-only upload endpoint/tests.
+    save_temp_uvl = save_temp_file
 
     def delete_temp_file(self, filename: str, current_user) -> dict:
         """Remove a previously-uploaded UVL from the user's temp folder."""
@@ -189,7 +258,7 @@ class DataSetService(BaseService):
         try:
             dataset = self.create_from_form(form=form, current_user=current_user)
             logger.info("Created dataset: %s", dataset)
-            self.move_feature_models(dataset)
+            self.move_dataset_items(dataset)
         except Exception as exc:
             logger.exception("Exception while creating dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": str(exc)}
@@ -209,8 +278,8 @@ class DataSetService(BaseService):
             deposition_id = zenodo_data.get("id")
             self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
             try:
-                for feature_model in dataset.feature_models:
-                    zenodo.upload_file(dataset, deposition_id, feature_model)
+                for item in dataset.items:
+                    zenodo.upload_file(dataset, deposition_id, item)
                 zenodo.publish_deposition(deposition_id)
                 deposition_doi = zenodo.get_doi(deposition_id)
                 self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
@@ -226,7 +295,7 @@ class DataSetService(BaseService):
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
 
-    def build_download_archive(self, dataset: DataSet) -> tuple[str, str]:
+    def build_download_archive(self, dataset: BaseDataset) -> tuple[str, str]:
         """Zip the dataset's uploaded files and return ``(zip_path, filename)``.
 
         ``zip_path`` lives under a fresh tempdir; the caller is responsible for
@@ -237,8 +306,7 @@ class DataSetService(BaseService):
         import tempfile
         from zipfile import ZipFile
 
-        working_dir = os.getenv("WORKING_DIR", "")
-        source_dir = os.path.join(working_dir, "uploads", f"user_{dataset.user_id}", f"dataset_{dataset.id}")
+        source_dir = dataset_folder(dataset.user_id, dataset.id)
         tmp_dir = tempfile.mkdtemp()
         zip_name = f"dataset_{dataset.id}.zip"
         zip_path = os.path.join(tmp_dir, zip_name)
@@ -252,7 +320,7 @@ class DataSetService(BaseService):
 
         return tmp_dir, zip_name
 
-    def get_uvlhub_doi(self, dataset: DataSet) -> str:
+    def get_uvlhub_doi(self, dataset: BaseDataset) -> str:
         domain = os.getenv("DOMAIN", "localhost")
         return f"http://{domain}/doi/{dataset.ds_meta_data.dataset_doi}"
 
@@ -296,13 +364,13 @@ class DSViewRecordService(BaseService):
     def __init__(self):
         super().__init__(DSViewRecordRepository())
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataset, user_cookie: str):
         return self.repository.the_record_exists(dataset, user_cookie)
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataset, user_cookie: str) -> DSViewRecord:
         return self.repository.create_new_record(dataset, user_cookie)
 
-    def create_cookie(self, dataset: DataSet) -> str:
+    def create_cookie(self, dataset: BaseDataset) -> str:
 
         user_cookie = request.cookies.get("view_cookie")
         if not user_cookie:

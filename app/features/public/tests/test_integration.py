@@ -1,5 +1,7 @@
 """HTTP integration tests for public via the Flask test client."""
 
+from html.parser import HTMLParser
+
 import pytest
 
 from app import db
@@ -9,6 +11,38 @@ from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 
 pytestmark = pytest.mark.integration
+
+
+class _DivTextParser(HTMLParser):
+    """Collect normalized text from div elements, including nested inline tags."""
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.rows = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "div":
+            self.stack.append([])
+
+    def handle_data(self, data):
+        for parts in self.stack:
+            parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self.stack:
+            self.rows.add(" ".join("".join(self.stack.pop()).split()))
+
+
+def _assert_statistics(html, expected):
+    """Check complete statistic rows rather than raw HTML substrings."""
+    parser = _DivTextParser()
+    parser.feed(html)
+    parser.close()
+    assert "Hub statistics" in html
+    for label, count in expected.items():
+        row = f"{count} {label}"
+        assert row in parser.rows, f"Missing statistic: {row}"
 
 
 def _seed_landing_page_data():
@@ -67,28 +101,36 @@ def test_index_renders_on_an_empty_database(test_app, test_client):
     response = test_client.get("/")
     assert response.status_code == 200
 
-    html = response.get_data(as_text=True)
-    assert "Hub statistics" in html
-    assert "0 datasets" in html
-    assert "0 feature models" in html
-    assert "0 datasets viewed" in html
-    assert "0 feature models viewed" in html
-    assert "0 datasets downloaded" in html
-    assert "0 feature models downloaded" in html
+    _assert_statistics(
+        response.get_data(as_text=True),
+        {
+            "datasets": 0,
+            "dataset items": 0,
+            "datasets viewed": 0,
+            "files viewed": 0,
+            "datasets downloaded": 0,
+            "files downloaded": 0,
+        },
+    )
 
 
 def test_index_shows_the_hub_statistics(test_app, test_client):
     with test_app.app_context():
         _seed_landing_page_data()
 
-    html = test_client.get("/").get_data(as_text=True)
-
-    assert "2 datasets" in html
-    assert "3 feature models" in html
-    assert "4 datasets viewed" in html
-    assert "5 feature models viewed" in html
-    assert "6 datasets downloaded" in html
-    assert "7 feature models downloaded" in html
+    response = test_client.get("/")
+    assert response.status_code == 200
+    _assert_statistics(
+        response.get_data(as_text=True),
+        {
+            "datasets": 2,
+            "dataset items": 3,
+            "datasets viewed": 4,
+            "files viewed": 5,
+            "datasets downloaded": 6,
+            "files downloaded": 7,
+        },
+    )
 
 
 def test_index_lists_only_synchronized_datasets(test_app, test_client):

@@ -1,0 +1,18 @@
+# Development-only container for the fake Zenodo service.
+#
+# Fakenodo uses only the Python standard library: copying the package is the
+# whole build. The service listens on the Compose network and is reached by the
+# web container through nginx at /fakenodo/.
+
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY fakenodo/ ./fakenodo/
+
+EXPOSE 8000
+
+CMD ["python", "-m", "fakenodo", "--host", "0.0.0.0", "--port", "8000"]

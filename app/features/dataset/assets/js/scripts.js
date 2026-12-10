@@ -69,12 +69,12 @@ var currentId = 0;
             let descriptionLength = descriptionTextarea.value.trim().length;
 
             if (titleLength < 3) {
-                write_upload_error("title must be of minimum length 3");
+                write_upload_error("Title must contain at least 3 characters.");
                 titleInput.classList.add("error");
             }
 
             if (descriptionLength < 3) {
-                write_upload_error("description must be of minimum length 3");
+                write_upload_error("Description must contain at least 3 characters.");
                 descriptionTextarea.classList.add("error");
             }
 
@@ -94,151 +94,116 @@ var currentId = 0;
 
 
         document.addEventListener('click', function (event) {
-            if (event.target && event.target.classList.contains('add_author_to_uvl')) {
-
+            if (event.target && (
+                event.target.classList.contains('add_author_to_uvl') ||
+                event.target.classList.contains('add_author_to_musicxml')
+            )) {
+                let isMusicxml = event.target.classList.contains('add_author_to_musicxml');
                 let authorsButtonId = event.target.id;
                 let authorsId = authorsButtonId.replace("_button", "");
                 let authors = document.getElementById(authorsId);
-                let id = authorsId.replace("_form_authors", "")
-                let newAuthor = createAuthorBlock(amount_authors, `feature_models-${id}-`);
+                let id = authorsId.replace("_form_authors", "");
+                let prefix = isMusicxml ? `musicxml_scores-${id}-` : `feature_models-${id}-`;
+                let newAuthor = createAuthorBlock(amount_authors, prefix);
                 authors.appendChild(newAuthor);
-
             }
         });
 
         function show_loading() {
+            window.datasetPublishing = true;
             document.getElementById("upload_button").style.display = "none";
             document.getElementById("loading").style.display = "block";
+            if (window.syncDatasetUpload) window.syncDatasetUpload();
         }
 
         function hide_loading() {
+            window.datasetPublishing = false;
             document.getElementById("upload_button").style.display = "block";
             document.getElementById("loading").style.display = "none";
+            if (window.syncDatasetUpload) window.syncDatasetUpload();
         }
 
         function clean_upload_errors() {
-            let upload_error = document.getElementById("upload_error");
-            upload_error.innerHTML = "";
-            upload_error.style.display = 'none';
+            document.getElementById("upload_error_messages").replaceChildren();
+            document.getElementById("upload_error").style.display = 'none';
         }
 
         function write_upload_error(error_message) {
-            let upload_error = document.getElementById("upload_error");
-            let alert = document.createElement('p');
-            alert.style.margin = '0';
-            alert.style.padding = '0';
-            alert.textContent = 'Upload error: ' + error_message;
-            upload_error.appendChild(alert);
-            upload_error.style.display = 'block';
+            const alert = document.createElement('p');
+            alert.textContent = error_message;
+            document.getElementById("upload_error_messages").appendChild(alert);
+            document.getElementById("upload_error").style.display = 'block';
         }
 
-        window.onload = function () {
+        window.addEventListener('load', function () {
+            const uploadButton = document.getElementById('upload_button');
+            if (!uploadButton) return;
 
-            // Everything below wires the upload form, which only exists on
-            // /dataset/upload. The asset registry loads this file everywhere.
-            if (!document.getElementById('upload_button')) return;
-
+            const checkbox = document.getElementById('agreeCheckbox');
+            checkbox.addEventListener('change', function () {
+                if (window.syncDatasetUpload) window.syncDatasetUpload();
+            });
+            if (window.syncDatasetUpload) window.syncDatasetUpload();
             test_zenodo_connection();
 
-            document.getElementById('upload_button').addEventListener('click', function () {
-
+            uploadButton.addEventListener('click', async function () {
+                if (!window.canPublishDataset || !window.canPublishDataset()) return;
                 clean_upload_errors();
-                show_loading();
+                if (!check_title_and_description()) return;
 
-                // check title and description
-                let check = check_title_and_description();
-
-                if (check) {
-                    // process data form
-                    const formData = {};
-
-                    ["basic_info_form", "uploaded_models_form"].forEach((formId) => {
-                        const form = document.getElementById(formId);
-                        const inputs = form.querySelectorAll('input, select, textarea');
-                        inputs.forEach(input => {
-                            if (input.name) {
-                                formData[input.name] = formData[input.name] || [];
-                                formData[input.name].push(input.value);
-                            }
-                        });
+                const formData = {};
+                ["basic_info_form", "uploaded_models_form"].forEach((formId) => {
+                    const form = document.getElementById(formId);
+                    form.querySelectorAll('input, select, textarea').forEach(input => {
+                        if (input.name) {
+                            formData[input.name] = formData[input.name] || [];
+                            formData[input.name].push(input.value);
+                        }
                     });
+                });
 
-                    let formDataJson = JSON.stringify(formData);
-                    console.log(formDataJson);
-
-                    const csrfToken = document.getElementById('csrf_token').value;
-                    const formUploadData = new FormData();
-                    formUploadData.append('csrf_token', csrfToken);
-
-                    for (let key in formData) {
-                        if (formData.hasOwnProperty(key)) {
-                            formUploadData.set(key, formData[key]);
-                        }
-                    }
-
-                    let checked_orcid = true;
-                    if (Array.isArray(formData.author_orcid)) {
-                        for (let orcid of formData.author_orcid) {
-                            orcid = orcid.trim();
-                            if (orcid !== '' && !isValidOrcid(orcid)) {
-                                hide_loading();
-                                write_upload_error("ORCID value does not conform to valid format: " + orcid);
-                                checked_orcid = false;
-                                break;
-                            }
-                        }
-                    }
-
-
-                    let checked_name = true;
-                    if (Array.isArray(formData.author_name)) {
-                        for (let name of formData.author_name) {
-                            name = name.trim();
-                            if (name === '') {
-                                hide_loading();
-                                write_upload_error("The author's name cannot be empty");
-                                checked_name = false;
-                                break;
-                            }
-                        }
-                    }
-
-
-                    if (checked_orcid && checked_name) {
-                        fetch('/dataset/upload', {
-                            method: 'POST',
-                            body: formUploadData
-                        })
-                            .then(response => {
-                                if (response.ok) {
-                                    console.log('Dataset sent successfully');
-                                    response.json().then(data => {
-                                        console.log(data.message);
-                                        window.location.href = "/dataset/list";
-                                    });
-                                } else {
-                                    response.json().then(data => {
-                                        console.error('Error: ' + data.message);
-                                        hide_loading();
-
-                                        write_upload_error(data.message);
-
-                                    });
-                                }
-                            })
-                            .catch(error => {
-                                console.error('Error in POST request:', error);
-                            });
-                    }
-
-
-                } else {
-                    hide_loading();
+                // Preserve the existing form encoding, including the locked dataset type.
+                const formUploadData = new FormData();
+                formUploadData.append('csrf_token', document.getElementById('csrf_token').value);
+                for (const key of Object.keys(formData)) {
+                    formUploadData.set(key, formData[key]);
                 }
 
+                if (Array.isArray(formData.author_orcid)) {
+                    for (const value of formData.author_orcid) {
+                        const orcid = value.trim();
+                        if (orcid !== '' && !isValidOrcid(orcid)) {
+                            write_upload_error('ORCID value does not conform to valid format: ' + orcid);
+                            return;
+                        }
+                    }
+                }
+                if (Array.isArray(formData.author_name) && formData.author_name.some(name => !name.trim())) {
+                    write_upload_error("The author's name cannot be empty");
+                    return;
+                }
 
+                show_loading();
+                try {
+                    const response = await fetch('/dataset/upload', {
+                        method: 'POST',
+                        body: formUploadData
+                    });
+                    if (response.redirected) throw new Error('Unexpected redirect');
+                    if (response.ok) {
+                        window.location.href = '/dataset/list';
+                        return;
+                    }
+                    const data = await response.json();
+                    const message = typeof data.message === 'string'
+                        ? data.message : JSON.stringify(data.message);
+                    write_upload_error(message || 'The server rejected the dataset.');
+                } catch (error) {
+                    write_upload_error('Publication could not be confirmed. Check My datasets before retrying.');
+                }
+                hide_loading();
             });
-        };
+        });
 
 
         function isValidOrcid(orcid) {

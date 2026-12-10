@@ -2,15 +2,22 @@ import re
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import or_
+from sqlalchemy import String, cast, or_
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.dataset.models import (
+    Author,
+    BaseDataset,
+    BaseDatasetItem,
+    DSMetaData,
+    ItemMetaData,
+    PublicationType,
+)
+from app.features.dataset.registry import dataset_type_registry
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataset)
 
     def filter(self, query="", sorting="newest", publication_type="any", tags=[], **kwargs):
         # Normalize and remove unwanted characters
@@ -24,18 +31,20 @@ class ExploreRepository(BaseRepository):
             filters.append(Author.name.ilike(f"%{word}%"))
             filters.append(Author.affiliation.ilike(f"%{word}%"))
             filters.append(Author.orcid.ilike(f"%{word}%"))
-            filters.append(FMMetaData.uvl_filename.ilike(f"%{word}%"))
-            filters.append(FMMetaData.title.ilike(f"%{word}%"))
-            filters.append(FMMetaData.description.ilike(f"%{word}%"))
-            filters.append(FMMetaData.publication_doi.ilike(f"%{word}%"))
-            filters.append(FMMetaData.tags.ilike(f"%{word}%"))
+            filters.append(ItemMetaData.filename.ilike(f"%{word}%"))
+            filters.append(ItemMetaData.title.ilike(f"%{word}%"))
+            filters.append(ItemMetaData.description.ilike(f"%{word}%"))
+            filters.append(ItemMetaData.publication_doi.ilike(f"%{word}%"))
+            filters.append(ItemMetaData.tags.ilike(f"%{word}%"))
             filters.append(DSMetaData.tags.ilike(f"%{word}%"))
+            if "musicxml_metadata" in dataset_type_registry.search_fields("musicxml"):
+                filters.append(cast(ItemMetaData.musicxml_metadata, String).ilike(f"%{word}%"))
 
         datasets = (
-            self.model.query.join(DataSet.ds_meta_data)
+            self.model.query.join(BaseDataset.ds_meta_data)
             .join(DSMetaData.authors)
-            .join(DataSet.feature_models)
-            .join(FeatureModel.fm_meta_data)
+            .join(BaseDataset.items)
+            .join(BaseDatasetItem.item_meta_data)
             .filter(or_(*filters))
             .filter(DSMetaData.dataset_doi.isnot(None))  # Exclude datasets with empty dataset_doi
         )

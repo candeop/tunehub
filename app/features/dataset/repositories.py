@@ -4,9 +4,19 @@ from typing import Optional
 
 from flask_login import current_user
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
-from app.features.dataset.models import Author, DataSet, DOIMapping, DSDownloadRecord, DSMetaData, DSViewRecord
+from app.features.dataset.models import (
+    Author,
+    BaseDataset,
+    BaseDatasetItem,
+    DOIMapping,
+    DSDownloadRecord,
+    DSMetaData,
+    DSViewRecord,
+    ItemMetaData,
+)
+from app.features.dataset.registry import dataset_type_registry
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +52,14 @@ class DSViewRecordRepository(BaseRepository):
     def total_dataset_views(self) -> int:
         return self.model.query.count()
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataset, user_cookie: str):
         return self.model.query.filter_by(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
             view_cookie=user_cookie,
         ).first()
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataset, user_cookie: str) -> DSViewRecord:
         return self.create(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
@@ -59,29 +69,45 @@ class DSViewRecordRepository(BaseRepository):
 
 
 class DataSetRepository(BaseRepository):
+    """Repository for every dataset type, not just UVL."""
+
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataset)
 
-    def get_synchronized(self, current_user_id: int) -> DataSet:
+    def create(self, commit: bool = True, dataset_type: str = "uvl", **kwargs) -> BaseDataset:
+        model = dataset_type_registry.dataset_model(dataset_type)
+        instance = model(**kwargs)
+        self.session.add(instance)
+        if commit:
+            self.session.commit()
+        else:
+            self.session.flush()
+        return instance
+
+    def get_synchronized(self, current_user_id: int) -> list[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
+            .filter(self.model.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
+    def get_unsynchronized(self, current_user_id: int) -> list[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
+            .filter(self.model.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> Optional[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None))
+            .filter(
+                self.model.user_id == current_user_id,
+                self.model.id == dataset_id,
+                DSMetaData.dataset_doi.is_(None),
+            )
             .first()
         )
 
@@ -93,13 +119,13 @@ class DataSetRepository(BaseRepository):
 
     def paginate_for_user(self, user_id: int, page: int, per_page: int):
         return (
-            self.model.query.filter(DataSet.user_id == user_id)
-            .order_by(DataSet.created_at.desc())
+            self.model.query.filter(self.model.user_id == user_id)
+            .order_by(self.model.created_at.desc())
             .paginate(page=page, per_page=per_page, error_out=False)
         )
 
     def count_for_user(self, user_id: int) -> int:
-        return self.model.query.filter(DataSet.user_id == user_id).count()
+        return self.model.query.filter(self.model.user_id == user_id).count()
 
     def latest_synchronized(self):
         return (
@@ -109,6 +135,31 @@ class DataSetRepository(BaseRepository):
             .limit(5)
             .all()
         )
+
+
+class DatasetItemRepository(BaseRepository):
+    """Repository for every item type (UVL models, MusicXML scores, ...)."""
+
+    def __init__(self):
+        super().__init__(BaseDatasetItem)
+
+    def create(self, commit: bool = True, item_type: str = "uvl", **kwargs) -> BaseDatasetItem:
+        model = dataset_type_registry.item_model(item_type)
+        instance = model(**kwargs)
+        self.session.add(instance)
+        if commit:
+            self.session.commit()
+        else:
+            self.session.flush()
+        return instance
+
+    def count_items(self) -> int:
+        return self.model.query.with_entities(func.count(self.model.id)).scalar() or 0
+
+
+class ItemMetaDataRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(ItemMetaData)
 
 
 class DOIMappingRepository(BaseRepository):

@@ -7,7 +7,7 @@ seeded development database rather than the test database. Run with::
     rosemary test profile --e2e
 
 The seeded users are user1 (John Doe, datasets 1 and 3) and user2 (Jane
-Doe, datasets 2 and 4), both with password 1234.
+Doe, datasets 2, 4 and the MusicXML dataset), both with password 1234.
 
 ``/profile/edit`` writes to that shared database, so the tests here never
 change it: the save path is exercised by resubmitting the values already
@@ -32,14 +32,18 @@ USER_ONE = {
     "surname": "Doe",
     "affiliation": "Some University",
     "datasets": {"Sample dataset 1": "10.1234/dataset1", "Sample dataset 3": "10.1234/dataset3"},
-    "foreign_datasets": ["Sample dataset 2", "Sample dataset 4"],
+    "foreign_datasets": ["Sample dataset 2", "Sample dataset 4", "Sample MusicXML dataset"],
 }
 USER_TWO = {
     "email": "user2@example.com",
     "name": "Jane",
     "surname": "Doe",
     "affiliation": "Some University",
-    "datasets": {"Sample dataset 2": "10.1234/dataset2", "Sample dataset 4": "10.1234/dataset4"},
+    "datasets": {
+        "Sample dataset 2": "10.1234/dataset2",
+        "Sample dataset 4": "10.1234/dataset4",
+        "Sample MusicXML dataset": "10.1234/musicxml",
+    },
     "foreign_datasets": ["Sample dataset 1", "Sample dataset 3"],
 }
 
@@ -76,7 +80,9 @@ def _submit_when_settled(driver):
     """
     WebDriverWait(driver, 15).until(lambda d: d.execute_script("return document.readyState") == "complete")
     button = driver.find_element(By.ID, "submit")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+    # The theme animates scrolling, so the button is still moving when a plain
+    # click is attempted. Pin the layout with an instant scroll first.
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", button)
     button.click()
 
 

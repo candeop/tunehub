@@ -58,7 +58,7 @@ def _write_upload(root, user_id, dataset_id, name, content):
 
 
 def test_get_path_by_hubfile_uses_working_dir_user_and_dataset(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         user, dataset, hubfile = _make_hubfile(name="model.uvl")
 
@@ -68,7 +68,7 @@ def test_get_path_by_hubfile_uses_working_dir_user_and_dataset(test_app, clean_d
 
 
 def test_directory_for_strips_the_filename(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         user, dataset, hubfile = _make_hubfile(name="model.uvl")
 
@@ -79,7 +79,7 @@ def test_directory_for_strips_the_filename(test_app, clean_database, monkeypatch
 
 
 def test_read_text_returns_none_when_the_file_is_absent(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         _, _, hubfile = _make_hubfile(name="missing.uvl")
 
@@ -87,7 +87,7 @@ def test_read_text_returns_none_when_the_file_is_absent(test_app, clean_database
 
 
 def test_read_text_returns_the_file_contents(test_app, clean_database, monkeypatch, tmp_path):
-    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setitem(test_app.config, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     with test_app.app_context():
         user, dataset, hubfile = _make_hubfile(name="model.uvl")
         _write_upload(tmp_path, user.id, dataset.id, "model.uvl", "features\n    Root\n")

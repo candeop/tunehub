@@ -9,8 +9,6 @@ name: Python Lint
 on:
   # Trigger on every push to any branch
   push:
-  # Trigger on every pull request (opened, updated, or synchronized)
-  pull_request:
 
 jobs:
   lint:
@@ -28,20 +26,14 @@ jobs:
         with:
           python-version: '3.13'
 
-      # Step 3: Install linting and formatting tools
+      # Step 3: Install the same tool versions the pre-commit hook uses
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 flake8-pyproject black isort
+          pip install black==26.3.1 isort==8.0.1 ruff==0.17.6 pre-commit==4.7.0
 
-      # Step 4: Run flake8 for PEP8 linting
-      - name: Lint with flake8
-        run: flake8 app rosemary
-
-      # Step 5: Verify code formatting with Black
-      - name: Check formatting with black
-        run: black --check app rosemary
-
-      # Step 6: Verify import ordering with isort
-      - name: Check import order with isort
-        run: isort --check-only app rosemary
+      # Step 4: Run the exact hooks developers run locally (ruff, black and
+      # isort on app/, fakenodo/ and rosemary/), using .pre-commit-config.yaml
+      # as the single source of truth for the checks and their file filters.
+      - name: Run pre-commit hooks
+        run: pre-commit run --all-files --show-diff-on-failure

@@ -35,7 +35,8 @@ ds_view_record_service = DSViewRecordService()
 @dataset_bp.route("/dataset/upload", methods=["GET"])
 @login_required
 def create_dataset():
-    return render_template("dataset/upload_dataset.html", form=DataSetForm())
+    form = DataSetForm(data={"dataset_type": "musicxml"})
+    return render_template("dataset/upload_dataset.html", form=form)
 
 
 @dataset_bp.route("/dataset/upload", methods=["POST"])
@@ -62,7 +63,8 @@ def list_dataset():
 @dataset_bp.route("/dataset/file/upload", methods=["POST"])
 @login_required
 def upload():
-    result = dataset_service.save_temp_uvl(request.files.get("file"), current_user)
+    dataset_type = request.form.get("dataset_type", "uvl")
+    result = dataset_service.save_temp_file(request.files.get("file"), current_user, dataset_type=dataset_type)
     payload = {"message": result["message"]}
     if "filename" in result:
         payload["filename"] = result["filename"]

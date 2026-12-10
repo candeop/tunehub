@@ -8,6 +8,7 @@ these tests only exercise configuration logic.
 import pytest
 
 from app.features.zenodo.services import ZenodoService
+from app.features.zenodo.urls import get_zenodo_record_url
 
 pytestmark = pytest.mark.unit
 
@@ -64,3 +65,29 @@ def test_missing_access_token_leaves_the_param_empty(monkeypatch):
     service = _service(monkeypatch, FLASK_ENV="development")
     assert service.ZENODO_ACCESS_TOKEN is None
     assert service.params == {"access_token": None}
+
+
+def test_record_url_uses_the_live_host_for_the_production_default(monkeypatch):
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
+    monkeypatch.setenv("FLASK_ENV", "production")
+
+    assert get_zenodo_record_url(42) == "https://zenodo.org/records/42"
+
+
+def test_record_url_uses_the_sandbox_host_for_the_development_default(monkeypatch):
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
+    monkeypatch.setenv("FLASK_ENV", "development")
+
+    assert get_zenodo_record_url(42) == "https://sandbox.zenodo.org/records/42"
+
+
+def test_record_url_keeps_the_fake_prefix_from_the_configured_api_url(monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://nginx/fakenodo/api/deposit/depositions")
+
+    assert get_zenodo_record_url(42) == "/fakenodo/records/42"
+
+
+def test_record_url_uses_a_custom_api_origin_without_a_path_prefix(monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:8000/api/deposit/depositions")
+
+    assert get_zenodo_record_url(42) == "http://localhost:8000/records/42"

@@ -6,9 +6,20 @@ from dotenv import load_dotenv
 from splent_framework.seeders.BaseSeeder import BaseSeeder
 
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.dataset.models import (
+    Author,
+    DSMetaData,
+    DSMetrics,
+    ItemMetaData,
+    MusicXMLDataset,
+    MusicXMLScore,
+    PublicationType,
+    UVLDataset,
+    UVLModel,
+)
 from app.features.hubfile.models import Hubfile
+from app.features.musicxml.services import extract_musicxml_metadata
+from app.storage import dataset_folder
 
 
 class DataSetSeeder(BaseSeeder):
@@ -55,9 +66,9 @@ class DataSetSeeder(BaseSeeder):
         ]
         self.seed(authors)
 
-        # Create DataSet instances
+        # Create UVL dataset instances
         datasets = [
-            DataSet(
+            UVLDataset(
                 user_id=user1.id if i % 2 == 0 else user2.id,
                 ds_meta_data_id=seeded_ds_meta_data[i].id,
                 created_at=datetime.now(timezone.utc),
@@ -66,10 +77,10 @@ class DataSetSeeder(BaseSeeder):
         ]
         seeded_datasets = self.seed(datasets)
 
-        # Assume there are 12 UVL files, create corresponding FMMetaData and FeatureModel
-        fm_meta_data_list = [
-            FMMetaData(
-                uvl_filename=f"file{i+1}.uvl",
+        # Assume there are 12 UVL files, create corresponding metadata and items
+        item_meta_data_list = [
+            ItemMetaData(
+                filename=f"file{i+1}.uvl",
                 title=f"Feature Model {i+1}",
                 description=f"Description for feature model {i+1}",
                 publication_type=PublicationType.SOFTWARE_DOCUMENTATION,
@@ -79,37 +90,37 @@ class DataSetSeeder(BaseSeeder):
             )
             for i in range(12)
         ]
-        seeded_fm_meta_data = self.seed(fm_meta_data_list)
+        seeded_item_meta_data = self.seed(item_meta_data_list)
 
-        # Create Author instances and associate with FMMetaData
-        fm_authors = [
+        # Create Author instances and associate with item metadata
+        item_authors = [
             Author(
                 name=f"Author {i+5}",
                 affiliation=f"Affiliation {i+5}",
                 orcid=f"0000-0000-0000-000{i+5}",
-                fm_meta_data_id=seeded_fm_meta_data[i].id,
+                item_meta_data_id=seeded_item_meta_data[i].id,
             )
             for i in range(12)
         ]
-        self.seed(fm_authors)
+        self.seed(item_authors)
 
-        feature_models = [
-            FeatureModel(data_set_id=seeded_datasets[i // 3].id, fm_meta_data_id=seeded_fm_meta_data[i].id)
+        items = [
+            UVLModel(data_set_id=seeded_datasets[i // 3].id, item_meta_data_id=seeded_item_meta_data[i].id)
             for i in range(12)
         ]
-        seeded_feature_models = self.seed(feature_models)
+        seeded_items = self.seed(items)
 
-        # Create files, associate them with FeatureModels and copy files
+        # Create files, associate them with items and copy files
         load_dotenv()
         working_dir = os.getenv("WORKING_DIR", "")
         src_folder = os.path.join(working_dir, "app", "features", "dataset", "uvl_examples")
         for i in range(12):
             file_name = f"file{i+1}.uvl"
-            feature_model = seeded_feature_models[i]
-            dataset = next(ds for ds in seeded_datasets if ds.id == feature_model.data_set_id)
+            item = seeded_items[i]
+            dataset = next(ds for ds in seeded_datasets if ds.id == item.data_set_id)
             user_id = dataset.user_id
 
-            dest_folder = os.path.join(working_dir, "uploads", f"user_{user_id}", f"dataset_{dataset.id}")
+            dest_folder = dataset_folder(user_id, dataset.id)
             os.makedirs(dest_folder, exist_ok=True)
             shutil.copy(os.path.join(src_folder, file_name), dest_folder)
 
@@ -119,6 +130,70 @@ class DataSetSeeder(BaseSeeder):
                 name=file_name,
                 checksum=f"checksum{i+1}",
                 size=os.path.getsize(file_path),
-                feature_model_id=feature_model.id,
+                item_id=item.id,
             )
             self.seed([uvl_file])
+
+        # One MusicXML dataset with two scores, mirroring the UVL seed data.
+        musicxml_ds_meta = self.seed(
+            [
+                DSMetaData(
+                    deposition_id=100,
+                    title="Sample MusicXML dataset",
+                    description="Description for the seeded MusicXML dataset",
+                    publication_type=PublicationType.DATA_MANAGEMENT_PLAN,
+                    publication_doi="10.1234/musicxml",
+                    dataset_doi="10.1234/musicxml",
+                    tags="musicxml",
+                    ds_metrics_id=seeded_ds_metrics.id,
+                )
+            ]
+        )[0]
+        self.seed([Author(name="MusicXML Author", ds_meta_data_id=musicxml_ds_meta.id)])
+
+        musicxml_dataset = self.seed(
+            [
+                MusicXMLDataset(
+                    user_id=user2.id,
+                    ds_meta_data_id=musicxml_ds_meta.id,
+                    created_at=datetime.now(timezone.utc),
+                )
+            ]
+        )[0]
+
+        examples_dir = os.path.join(os.getenv("WORKING_DIR", ""), "app", "features", "musicxml", "examples")
+        for i, file_name in enumerate(("score1.musicxml", "score2.musicxml"), start=1):
+            source = os.path.join(examples_dir, file_name)
+            extracted = extract_musicxml_metadata(source)
+            score_meta = self.seed(
+                [
+                    ItemMetaData(
+                        filename=file_name,
+                        title=extracted["title"],
+                        description=extracted["description"] or f"MusicXML score {i}",
+                        publication_type=PublicationType.SOFTWARE_DOCUMENTATION,
+                        publication_doi=f"10.1234/score{i}",
+                        tags="musicxml",
+                        musicxml_metadata=extracted,
+                    )
+                ]
+            )[0]
+            for composer in extracted["composers"]:
+                self.seed([Author(name=composer, item_meta_data_id=score_meta.id)])
+
+            score = self.seed([MusicXMLScore(data_set_id=musicxml_dataset.id, item_meta_data_id=score_meta.id)])[0]
+
+            dest_folder = dataset_folder(user2.id, musicxml_dataset.id)
+            os.makedirs(dest_folder, exist_ok=True)
+            shutil.copy(source, dest_folder)
+            file_path = os.path.join(dest_folder, file_name)
+            self.seed(
+                [
+                    Hubfile(
+                        name=file_name,
+                        checksum=f"musicxml-checksum{i}",
+                        size=os.path.getsize(file_path),
+                        item_id=score.id,
+                    )
+                ]
+            )
