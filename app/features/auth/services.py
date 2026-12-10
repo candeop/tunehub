@@ -286,3 +286,111 @@ class AuthenticationService(BaseService):
                 self.revoke_session(user_session)
 
         logout_user()
+
+    def get_current_session(self) -> UserSession | None:
+        if not current_user.is_authenticated:
+            return None
+
+        token = session.get("_user_id")
+
+        user_session = self.get_valid_session(token)
+
+        if user_session is None:
+            return None
+
+        if user_session.user_id != current_user.id:
+            return None
+
+        return user_session
+
+    def get_active_sessions(self) -> list[dict] | None:
+        current_session = self.get_current_session()
+
+        if current_session is None:
+            return None
+
+        sessions = self.user_session_repository.get_active_by_user_id(current_session.user_id)
+
+        return [
+            {
+                "id": user_session.id,
+                "device": user_session.device,
+                "browser": user_session.browser,
+                "ip_address": user_session.ip_address,
+                "created_at": user_session.created_at.replace(tzinfo=timezone.utc).isoformat(),
+                "last_activity": user_session.last_activity.replace(tzinfo=timezone.utc).isoformat(),
+                "expires_at": user_session.expires_at.replace(tzinfo=timezone.utc).isoformat(),
+                "is_current": user_session.id == current_session.id,
+            }
+            for user_session in sessions
+        ]
+
+    def revoke_other_session(self, session_id: int) -> str:
+        current_session = self.get_current_session()
+
+        if current_session is None:
+            return "unauthenticated"
+
+        user_session = self.user_session_repository.get_by_id_and_user_id(
+            session_id,
+            current_session.user_id,
+        )
+
+        if user_session is None:
+            return "not_found"
+
+        if user_session.id == current_session.id:
+            return "current_session"
+
+        self.revoke_session(user_session)
+
+        return "revoked"
+
+    def revoke_other_sessions(self) -> int | None:
+        current_session = self.get_current_session()
+
+        if current_session is None:
+            return None
+
+        user_id = current_session.user_id
+        current_session_id = current_session.id
+
+        db_session = self.user_session_repository.session
+        max_attempts = 3
+
+        for attempt in range(max_attempts):
+            try:
+                now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+                statement = (
+                    update(UserSession)
+                    .where(
+                        UserSession.user_id == user_id,
+                        UserSession.id != current_session_id,
+                        UserSession.revoked_at.is_(None),
+                        UserSession.expires_at > now,
+                    )
+                    .values(revoked_at=now)
+                )
+
+                result = db_session.execute(statement)
+                revoked_count = result.rowcount
+
+                db_session.commit()
+
+                return revoked_count
+
+            except OperationalError as exc:
+                db_session.rollback()
+
+                error_code = exc.orig.args[0]
+
+                if error_code not in (1020, 1205, 1213):
+                    raise
+
+                if attempt == max_attempts - 1:
+                    raise
+
+            except SQLAlchemyError:
+                db_session.rollback()
+                raise
