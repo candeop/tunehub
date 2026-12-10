@@ -11,8 +11,11 @@
             <div class="alert alert-warning" role="alert" id="test_zenodo_connection_error" style="display: none">
                 <div class="alert-message">
 
-                    <h4 class="alert-heading"><i class="align-middle" data-feather="alert-triangle"></i> Limited
-                        connection to the Zenodo API</h4>
+                    <h4 class="alert-heading">
+                        <i class="align-middle" data-feather="alert-triangle"></i>
+                        Limited connection to the Zenodo API
+                    </h4>
+
                     <p class="p-0 m-0">
                         There seems to be some kind of problem with the Zenodo API and synchronization of your dataset
                         files may not be possible. We will save your files locally to eventually synchronize them with
@@ -22,7 +25,6 @@
                 </div>
             </div>
         </div>
-
     </div>
 
     {% if messages %}
@@ -36,89 +38,107 @@
     <div class="row">
 
         <div class="col-xl-6 col-lg-12 col-md-12 col-sm-12">
-            <div id="basic_info_form">
+
+            <div id="basic_info_form" class="th-dataset-info">
 
                 {{ form.hidden_tag() }}
 
-                <div class="row">
-                    <div class="col-12">
-                        <div class="mb-3">
-                            {{ form.dataset_type.label(class="form-label") }}
-                            {{ form.dataset_type(class="form-control", id="dataset_type") }}
+                <!-- Dataset information card -->
+                <div class="th-upload-card">
+
+                    <h2 class="th-upload-card-title">
+                        <i data-feather="file-text"></i>
+                        Dataset information
+                    </h2>
+
+                    <p class="th-upload-card-description">
+                        Provide the general information about your dataset.
+                    </p>
+
+                    <div class="row">
+
+                        <div class="col-12">
+                            <div class="mb-3">
+                                {{ form.dataset_type.label(class="form-label") }}
+                                {{ form.dataset_type(class="form-select", id="dataset_type") }}
+                            </div>
                         </div>
+
+                        <div class="col-12">
+                            <div class="mb-3">
+                                {{ form.title.label(class="form-label") }} *
+                                {{ form.title(class="form-control") }}
+                                {% for error in form.title.errors %}
+                                    <span style="color: red;">{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="mb-3">
+                                {{ form.desc.label(class="form-label") }} *
+                                {{ form.desc(rows=4, class="form-control") }}
+                                {% for error in form.desc.errors %}
+                                    <span style="color: red;">{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="col-md-6 col-12">
+                            <div class="mb-3">
+                                {{ form.publication_type.label(class="form-label") }}
+                                {{ form.publication_type(class="form-select") }}
+                            </div>
+                        </div>
+
+                        <div class="col-md-6 col-12">
+                            <div class="mb-3">
+                                {{ form.publication_doi.label(class="form-label") }}
+                                {{ form.publication_doi(class="form-control") }}
+                                {% for error in form.publication_doi.errors %}
+                                    <span style="color: red;">{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="mb-3">
+                                {{ form.tags.label(class="form-label") }}
+                                {{ form.tags(class="form-control") }}
+                                {% for error in form.tags.errors %}
+                                    <span style="color: red;">{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
                     </div>
-                </div>
 
-                <div class="row">
+                </div>
+                <!-- End dataset information card -->
+
+                <!-- Authors section -->
+                <div class="th-upload-card">
 
                     <div class="col-12">
 
-                        <h1 class="h3 mb-3">Basic info</h1>
+                        <h2 class="th-upload-card-title">
+                            <i data-feather="users"></i>
+                            Authors
+                            <button type="button" class="btn btn-link p-0 th-info-button"
+                                    data-bs-toggle="modal" data-bs-target="#infoModal"
+                                    aria-label="Important author information">
+                                <i data-feather="info"></i>
+                            </button>
+                        </h2>
 
-                        <div class="row" style="padding-left: 2rem">
-
-                            <div class="col-lg-6 col-xs-12 col-md-12">
-                                <div class="mb-3">
-                                    {{ form.title.label(class="form-label") }} *
-                                    {{ form.title(class="form-control") }}
-                                    {% for error in form.title.errors %}
-                                        <span style="color: red;">{{ error }}</span>
-                                    {% endfor %}
-                                </div>
-                            </div>
-
-                            <div class="col-12">
-                                <div class="mb-3">
-                                    {{ form.desc.label(class="form-label") }} *
-                                    {{ form.desc(rows=4, class="form-control") }}
-                                    {% for error in form.desc.errors %}
-                                        <span style="color: red;">{{ error }}</span>
-                                    {% endfor %}
-                                </div>
-                            </div>
-
-                            <div class="col-lg-6 col-6">
-                                <div class="mb-3">
-                                    {{ form.publication_type.label(class="form-label") }}
-                                    {{ form.publication_type(class="form-control") }}
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-6 col-6">
-                                <div class="mb-3">
-                                    {{ form.publication_doi.label(class="form-label") }}
-                                    {{ form.publication_doi(class="form-control") }}
-                                    {% for error in form.publication_doi.errors %}
-                                        <span style="color: red;">{{ error }}</span>
-                                    {% endfor %}
-                                </div>
-                            </div>
-
-                            <div class="col-6">
-                                <div class="mb-3">
-                                    {{ form.tags.label(class="form-label") }}
-                                    {{ form.tags(class="form-control") }}
-                                    {% for error in form.tags.errors %}
-                                        <span style="color: red;">{{ error }}</span>
-                                    {% endfor %}
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <h1 class="h3 mb-3 mt-4">
-                          Authors
-                          <button type="button" class="btn btn-link p-0 th-info-button"
-                                data-bs-toggle="modal" data-bs-target="#infoModal"
-                                aria-label="Important author information">
-                            <i data-feather="info"></i>
-                          </button>
-                        </h1>
+                        <p class="th-upload-card-description">
+                            Review the authors associated with your dataset
+                            and add collaborators if needed.
+                        </p>
 
                         <!-- Author information modal -->
                         <div class="modal fade" id="infoModal" tabindex="-1"
-                            aria-labelledby="infoModalLabel" aria-hidden="true">
+                             aria-labelledby="infoModalLabel" aria-hidden="true">
 
                             <div class="modal-dialog">
                                 <div class="modal-content">
@@ -153,7 +173,7 @@
 
                         </div>
 
-                        <div class="row" style="padding-left: 2rem">
+                        <div class="row">
 
                             <div class="col-lg-6 col-12 mb-3">
                                 <label class="form-label">Author name</label>
@@ -168,10 +188,10 @@
                                        disabled value="{{ current_user.profile.affiliation }}">
                             </div>
 
-                            <div class="col-lg-6 col-12 mb-3">
+                            <div class="col-12 mb-3">
                                 <label class="form-label">Author ORCID</label>
                                 <input class="form-control"
-                                       disabled value="{{ current_user.profile.orcid }}">
+                                    disabled value="{{ current_user.profile.orcid }}">
                             </div>
 
                             <div class="col-12">
@@ -180,49 +200,53 @@
 
                                     <div id="authors">
                                         {% for subform in form.authors %}
-                                        <div class="row author" {% if not loop.first %}
-                                            style="border:2px dotted #ccc;border-radius:10px;padding:10px;margin:10px 0; background-color: white"
-                                            {% endif %}
-                                        >
-                                            <div class="col-lg-6 col-12 mb-3">
-                                                {{ subform.form.name.label(class="form-label") }}
-                                                {{ subform.form.name(class="form-control", disabled=loop.first) }}
-                                                {% for error in subform.name.errors %}
-                                                    <span style="color: red;">{{ error }}</span>
-                                                {% endfor %}
-                                            </div>
+                                            <div class="row author" {% if not loop.first %}
+                                                 style="border:2px dotted #ccc;border-radius:10px;padding:10px;margin:10px 0; background-color: white"
+                                                 {% endif %}>
 
-                                            <div class="col-lg-6 col-12 mb-3">
-                                                {{ subform.form.affiliation.label(class="form-label") }}
-                                                {{ subform.form.affiliation(class="form-control", disabled=loop.first) }}
-                                                {% for error in subform.name.errors %}
-                                                    <span style="color: red;">{{ error }}</span>
-                                                {% endfor %}
-                                            </div>
+                                                <div class="col-lg-6 col-12 mb-3">
+                                                    {{ subform.form.name.label(class="form-label") }}
+                                                    {{ subform.form.name(class="form-control", disabled=loop.first) }}
+                                                    {% for error in subform.name.errors %}
+                                                        <span style="color: red;">{{ error }}</span>
+                                                    {% endfor %}
+                                                </div>
 
-                                            <div class="col-lg-6 col-12 mb-3">
-                                                {{ subform.orcid.label(class="form-label") }}
-                                                {{ subform.orcid(class="form-control", disabled=loop.first) }}
-                                                {% for error in subform.orcid.errors %}
-                                                    <span style="color: red;">{{ error }}</span>
-                                                {% endfor %}
+                                                <div class="col-lg-6 col-12 mb-3">
+                                                    {{ subform.form.affiliation.label(class="form-label") }}
+                                                    {{ subform.form.affiliation(class="form-control", disabled=loop.first) }}
+                                                    {% for error in subform.name.errors %}
+                                                        <span style="color: red;">{{ error }}</span>
+                                                    {% endfor %}
+                                                </div>
+
+                                                <div class="col-lg-6 col-12 mb-3">
+                                                    {{ subform.orcid.label(class="form-label") }}
+                                                    {{ subform.orcid(class="form-control", disabled=loop.first) }}
+                                                    {% for error in subform.orcid.errors %}
+                                                        <span style="color: red;">{{ error }}</span>
+                                                    {% endfor %}
+                                                </div>
+
                                             </div>
-                                        </div>
                                         {% endfor %}
                                     </div>
-                                    <button type="button" class="btn btn-primary" id="add_author">Add author
+
+                                    <button type="button" class="btn btn-outline-primary" id="add_author">
+                                        <i data-feather="plus" class="align-middle"></i>
+                                        Add author
                                     </button>
 
                                 </div>
 
                             </div>
 
-
                         </div>
 
                     </div>
 
                 </div>
+                <!-- End authors section -->
 
                 <div class="row">
 
@@ -236,10 +260,11 @@
 
                 </div>
 
-
             </div>
+
         </div>
 
+        <!-- Dataset files section -->
         <div class="col-xl-6 col-lg-12 col-md-12 col-sm-12">
 
             <h1 class="h3 mb-3 mt-2" id="dataset_files_heading">
@@ -258,7 +283,7 @@
                 </form>
 
                 <span class="text-danger" id="alerts" style="display: none">
-                    </span>
+                </span>
 
                 <ul class="mt-2" id="file-list"></ul>
 
@@ -282,6 +307,7 @@
                                 let ext = file.name.split('.').pop().toLowerCase();
                                 let datasetType = document.getElementById('dataset_type').value;
                                 let allowedExt = datasetType === 'musicxml' ? 'musicxml' : 'uvl';
+
                                 if (ext !== allowedExt) {
                                     this.removeFile(file);
 
@@ -300,20 +326,23 @@
                                 show_upload_dataset();
 
                                 console.log("File uploaded: ", response);
-                                // actions when UVL model is uploaded
+
+                                // Actions when a file is uploaded
                                 let listItem = document.createElement('li');
                                 let h4Element = document.createElement('h4');
                                 h4Element.textContent = response.filename;
                                 listItem.appendChild(h4Element);
 
-                                // generate incremental id for form
+                                // Generate incremental id for form
                                 let formUniqueId = generateIncrementalId();
 
                                 let datasetType = document.getElementById('dataset_type').value;
                                 let formPrefix = datasetType === 'musicxml' ? 'musicxml_scores' : 'feature_models';
                                 let filenameField = datasetType === 'musicxml' ? 'filename' : 'uvl_filename';
+
                                 let authorsButtonClass = datasetType === 'musicxml'
                                     ? 'add_author_to_musicxml' : 'add_author_to_uvl';
+
                                 let versionField = datasetType === 'uvl' ? `
                                                 <div class="col-6">
                                                     <div class="mb-3">
@@ -327,6 +356,7 @@
                                     FORM BUTTON
                                     ##########################################
                                 */
+
                                 let formButton = document.createElement('button');
                                 formButton.innerHTML = 'Show info';
                                 formButton.classList.add('info-button', 'btn', 'btn-outline-secondary', "btn-sm");
@@ -343,7 +373,7 @@
                                     }
                                 });
 
-                                // append space
+                                // Append space
                                 let space = document.createTextNode(" ");
                                 listItem.appendChild(space);
 
@@ -353,17 +383,17 @@
                                     ##########################################
                                 */
 
-                                // remove button
                                 let removeButton = document.createElement('button');
                                 removeButton.innerHTML = datasetType === 'musicxml' ? 'Delete score' : 'Delete model';
                                 removeButton.classList.add("remove-button", "btn", "btn-outline-danger", "btn-sm", "remove-button");
                                 removeButton.style.borderRadius = '5px';
 
-                                // append space
+                                // Append space
                                 space = document.createTextNode(" ");
                                 listItem.appendChild(space);
 
                                 removeButton.addEventListener('click', function () {
+
                                     fileList.removeChild(listItem);
                                     this.removeFile(file);
 
@@ -371,6 +401,7 @@
                                     let xhr = new XMLHttpRequest();
                                     xhr.open('POST', '/dataset/file/delete', true);
                                     xhr.setRequestHeader('Content-Type', 'application/json');
+
                                     xhr.onload = function () {
                                         if (xhr.status === 200) {
                                             console.log('Deleted file from server');
@@ -382,7 +413,9 @@
 
                                         }
                                     };
+
                                     xhr.send(JSON.stringify({file: file.name}));
+
                                 }.bind(this));
 
                                 /*
@@ -390,16 +423,16 @@
                                     APPEND BUTTONS
                                     ##########################################
                                 */
+
                                 listItem.appendChild(formButton);
                                 listItem.appendChild(removeButton);
 
                                 /*
                                     ##########################################
-                                    UVL FORM
+                                    FILE METADATA FORM
                                     ##########################################
                                 */
 
-                                // create specific form for UVL
                                 let formContainer = document.createElement('div');
                                 formContainer.id = formUniqueId + "_form";
                                 formContainer.classList.add('item_form', datasetType + '_form', "mt-3");
@@ -480,24 +513,29 @@
                             });
 
                             this.on('error', function (file, response) {
+
                                 console.error("Error uploading file: ", response);
+
                                 let alert = document.createElement('p');
                                 alert.textContent = 'File not valid: ' + file.name;
                                 alerts.appendChild(alert);
                                 alerts.style.display = 'block';
+
                             });
 
                         }
                     };
 
-
                 </script>
 
             </div>
+
         </div>
+        <!-- End dataset files section -->
 
     </div>
 
+    <!-- Dataset publication section -->
     <div class="row" id="upload_dataset" style="display: none">
 
         <div class="col-12">
@@ -511,17 +549,18 @@
                 <label class="form-check">
                     <input id="agreeCheckbox" class="form-check-input" type="checkbox" value="">
                     <span class="form-check-label" style="font-size: 15px">
-                                I agree to have my dataset uploaded to Zenodo and made publicly
-                                available in accordance with
-                                <a href="https://en.wikipedia.org/wiki/Open_science"
-                                    target="_blank" rel="noopener noreferrer">Open Science</a>
-                                principles.
-                            </span>
+                        I agree to have my dataset uploaded to Zenodo and made publicly
+                        available in accordance with
+                        <a href="https://en.wikipedia.org/wiki/Open_science"
+                           target="_blank" rel="noopener noreferrer">Open Science</a>
+                        principles.
+                    </span>
                 </label>
 
                 <button id="upload_button" class="btn btn-primary mt-2" disabled>
                     <i data-feather="upload" class="center-button-icon"></i>
-                    Upload dataset</button>
+                    Upload dataset
+                </button>
 
                 <div id="loading" style="display: none">
                     <img width="40px" src="{{ url_for("static", filename="gifs/loading.svg") }}"/>
@@ -530,16 +569,19 @@
 
                 <div class="row">
                     <div class="col-12 mb-3">
-
                     </div>
                 </div>
 
                 <div class="alert alert-error" role="alert" id="upload_error"
                      style="display: none">
+
                     <div class="alert-message">
 
-                        <h4 class="alert-heading"><i class="align-middle" data-feather="alert-triangle"></i> Limited
-                            connection to the Zenodo API</h4>
+                        <h4 class="alert-heading">
+                            <i class="align-middle" data-feather="alert-triangle"></i>
+                            Limited connection to the Zenodo API
+                        </h4>
+
                         <p class="p-0 m-0">
                             There seems to be some kind of problem with the Zenodo API and synchronization of your
                             dataset
@@ -548,13 +590,13 @@
                             Zenodo. Sorry for the inconvenience, Zenodo is an external service and we can't do
                             anything about it.
                         </p>
+
                     </div>
+
                 </div>
 
-
                 <span class="text-danger mt-2" id="upload_error" style="display: none">
-
-                    </span>
+                </span>
 
                 <script>
                     const checkbox = document.getElementById('agreeCheckbox');
@@ -567,24 +609,24 @@
 
             </div>
 
-
-
-
         </div>
 
     </div>
-
+    <!-- End dataset publication section -->
 
 {% endblock %}
 
 {% block scripts %}
+
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+
             const datasetType = document.getElementById('dataset_type');
             const filesHeading = document.getElementById('dataset_files_heading');
             const filesHelp = document.getElementById('dataset_files_help');
 
             function updateFilesHeading() {
+
                 const isMusicXML = datasetType.value === 'musicxml';
 
                 filesHeading.textContent = isMusicXML
@@ -594,10 +636,13 @@
                 filesHelp.textContent = isMusicXML
                     ? 'Upload your musical scores in .musicxml format. Maximum file size: 10 MB per file.'
                     : 'Upload your feature models in .uvl format. Maximum file size: 10 MB per file.';
+
             }
 
             datasetType.addEventListener('change', updateFilesHeading);
             updateFilesHeading();
+
         });
     </script>
+
 {% endblock %}

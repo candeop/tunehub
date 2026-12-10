@@ -381,3 +381,150 @@ a:hover {
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+/* Dataset upload - information cards */
+
+.th-upload-card {
+    background-color: var(--th-surface);
+    border: 1px solid var(--th-border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.th-upload-card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--th-text);
+    margin-bottom: 0.5rem;
+}
+
+.th-upload-card-title svg {
+    color: var(--th-primary);
+    width: 20px;
+    height: 20px;
+}
+
+.th-upload-card-description {
+    color: var(--th-muted);
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+}
+
+.th-upload-card .form-label {
+    color: var(--th-text);
+    font-weight: 500;
+    margin-bottom: 0.4rem;
+}
+
+.th-upload-card .form-control {
+    border: 1px solid var(--th-border);
+    border-radius: 6px;
+    padding: 0.6rem 0.75rem;
+    color: var(--th-text);
+}
+
+.th-upload-card .form-control:focus {
+    border-color: var(--th-primary);
+    box-shadow: 0 0 0 0.2rem rgba(109, 91, 208, 0.12);
+}
+
+.th-upload-card .form-control:disabled {
+    background-color: var(--th-background);
+    color: var(--th-muted);
+}
+
+.th-upload-card .form-select {
+    border: 1px solid var(--th-border);
+    border-radius: 6px;
+    padding: 0.6rem 2.25rem 0.6rem 0.75rem;
+    color: var(--th-text);
+}
+
+.th-upload-card .form-select:focus {
+    border-color: var(--th-primary);
+    box-shadow: 0 0 0 0.2rem rgba(109, 91, 208, 0.12);
+}
+
+/* Dataset upload - additional authors */
+
+#basic_info_form #authors .author {
+    background-color: var(--th-background) !important;
+    border: 1px solid var(--th-border) !important;
+    border-radius: 10px !important;
+    padding: 1rem !important;
+    margin: 0 0 1rem !important;
+}
+
+#basic_info_form #authors .author > div:nth-child(3) {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+#basic_info_form #authors .author .form-control {
+    background-color: var(--th-surface);
+}
+
+#basic_info_form #authors .author .btn-danger {
+    background-color: transparent;
+    border: 1px solid #DC3545;
+    color: #DC3545;
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
+}
+
+#basic_info_form #authors .author .btn-danger:hover {
+    background-color: #DC3545;
+    border-color: #DC3545;
+    color: #ffffff;
+}
+
+#add_author {
+    --bs-btn-focus-shadow-rgb: 109, 91, 208;
+    border-radius: 6px;
+}
+
+#add_author:focus {
+    box-shadow: 0 0 0 0.2rem rgba(109, 91, 208, 0.20);
+}
+
+/* Dataset upload - responsive fields */
+
+.th-dataset-info,
+.th-upload-card {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.th-upload-card .row > div {
+    min-width: 0;
+}
+
+.th-upload-card .form-control,
+.th-upload-card .form-select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.th-upload-card .form-select {
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 575.98px) {
+    .th-upload-card {
+        padding: 1rem;
+    }
+
+    .th-upload-card-title {
+        font-size: 1.05rem;
+    }
+
+    #basic_info_form #authors .author {
+        padding: 0.75rem !important;
+    }
+}
