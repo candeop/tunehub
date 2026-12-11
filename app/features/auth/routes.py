@@ -45,7 +45,11 @@ def login():
             remember=form.remember_me.data,
         ):
             return redirect(url_for("public.index"))
-        return render_template("auth/login_form.html",form=form,error="Incorrect email or password.",)
+        return render_template(
+            "auth/login_form.html",
+            form=form,
+            error="Incorrect email or password.",
+        )
 
     return render_template("auth/login_form.html", form=form)
 

@@ -1,3 +1,8 @@
+const sessionDeviceIcons = new Map([
+    ["Computer", "monitor"],
+    ["Mobile", "smartphone"],
+    ["Tablet", "tablet"],
+]);
 
 async function loadActiveSessions(panel) {
     const status = panel.querySelector("[data-session-status]");
@@ -28,8 +33,24 @@ async function loadActiveSessions(panel) {
 
         for (const session of sessions) {
             const row = rows.insertRow();
+            const deviceCell = row.insertCell();
+            const deviceLabel = document.createElement("span");
+            deviceLabel.className = "session-device";
+
+            const deviceType = (session.device || "").split(" - ")[0];
+            const iconName = sessionDeviceIcons.get(deviceType) || "help-circle";
+            const icon = window.feather?.icons[iconName];
+
+            if (icon) {
+                deviceLabel.insertAdjacentHTML("beforeend", icon.toSvg({
+                    class: "session-device-icon",
+                    "aria-hidden": "true",
+                }));
+            }
+
+            deviceLabel.append(session.device || "Unknown device");
+            deviceCell.append(deviceLabel);
             const values = [
-                session.device,
                 session.browser,
                 session.ip_address,
                 formatDate(session.created_at),
@@ -45,9 +66,9 @@ async function loadActiveSessions(panel) {
 
             if (session.is_current) {
                 const badge = document.createElement("span");
-                badge.className = "badge bg-primary ms-2";
+                badge.className = "badge session-current-badge";
                 badge.textContent = "Current session";
-                row.cells[0].append(badge);
+                deviceCell.append(badge);
             } else {
                 const button = document.createElement("button");
                 button.type = "button";
