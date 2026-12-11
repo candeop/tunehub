@@ -515,6 +515,20 @@ def session_clients(test_app):
     return first_client, second_client, foreign_client
 
 
+def test_remember_me_restores_the_same_active_session(test_app, session_clients):
+    _, remembered_client, _ = session_clients
+    session_id = _get_current_session_id(test_app, remembered_client)
+    remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+    session_cookie = test_app.config["SESSION_COOKIE_NAME"]
+
+    assert remembered_client.get_cookie(remember_cookie) is not None
+    remembered_client.delete_cookie(session_cookie)
+
+    assert _session_request(test_app, remembered_client, "GET", "/profile/summary").status_code == 200
+    assert remembered_client.get_cookie(session_cookie) is not None
+    assert _get_current_session_id(test_app, remembered_client) == session_id
+
+
 def test_list_active_sessions(test_app, session_clients):
     first_client, second_client, foreign_client = session_clients
 

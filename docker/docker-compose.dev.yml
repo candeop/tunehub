@@ -99,6 +99,9 @@ services:
       - "5900:5900"
     env_file:
       - ../.env.selenium
+    environment:
+      SE_NODE_MAX_SESSIONS: "2"
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
     depends_on:
       - selenium-hub
     networks:
