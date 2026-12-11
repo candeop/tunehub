@@ -279,8 +279,8 @@ def test_advanced_filters_narrow_results_and_are_shareable():
                 "tags": "tag1,tag2",
                 "date_from": "2000-01-01",
                 "date_to": "2999-12-31",
-                "min_models": "5",
-                "max_models": "5",
+                "min_models": "3",
+                "max_models": "3",
                 "min_features": "50",
                 "max_features": "50",
             },
@@ -294,8 +294,8 @@ def test_advanced_filters_narrow_results_and_are_shareable():
         assert params["tags"] == ["tag1,tag2"]
         assert params["date_from"] == ["2000-01-01"]
         assert params["date_to"] == ["2999-12-31"]
-        assert params["min_models"] == ["5"]
-        assert params["max_models"] == ["5"]
+        assert params["min_models"] == ["3"]
+        assert params["max_models"] == ["3"]
         assert params["min_features"] == ["50"]
         assert params["max_features"] == ["50"]
 
@@ -322,7 +322,7 @@ def test_clear_filters_resets_advanced_fields_and_url():
                 "author": "Affiliation 3",
                 "tags": "tag1",
                 "date_from": "2000-01-01",
-                "min_models": "5",
+                "min_models": "3",
             },
         )
         wait_for_results(driver, 1)
