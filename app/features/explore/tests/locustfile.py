@@ -16,6 +16,30 @@ PUBLICATION_TYPES = ["any", "journal article", "conference paper", "book", "soft
 # are exercised.
 TAG_SETS = [[], ["tag1"], ["tag2"], ["tag1", "tag2"], ["nonexistent-tag"]]
 
+# Values copied from the seeded dataset authors and metrics, mixed with
+# ranges that match nothing so both populated and empty advanced searches are
+# exercised.
+ADVANCED_FILTERS = [
+    {},
+    {"author": "Author 1"},
+    {"author": "Affiliation 2"},
+    {"author": "0000-0000-0000-0001"},
+    {"author": "Nobody"},
+    {"date_from": "2000-01-01", "date_to": "2999-12-31"},
+    {"date_from": "2999-01-01"},
+    {"min_models": "1", "max_models": "10"},
+    {"min_features": "10", "max_features": "100"},
+    {"min_models": "1000"},
+    {
+        "author": "Author 1",
+        "tags": ["tag1"],
+        "date_from": "2000-01-01",
+        "date_to": "2999-12-31",
+        "min_models": "1",
+        "max_models": "10",
+    },
+]
+
 
 class ExploreBehavior(TaskSet):
     """Search traffic against the explore feature.
@@ -36,7 +60,8 @@ class ExploreBehavior(TaskSet):
     def open_explore_page_with_query(self):
         """The landing page is also reachable with a prefilled query string."""
         query = random.choice(SEARCH_TERMS)
-        response = self.client.get("/explore", params={"query": query}, name="/explore [GET] with query")
+        params = {"query": query, **random.choice(ADVANCED_FILTERS)}
+        response = self.client.get("/explore", params=params, name="/explore [GET] with query")
         if response.status_code != 200:
             print(f"Explore page with query failed: {response.status_code}")
 
@@ -51,6 +76,18 @@ class ExploreBehavior(TaskSet):
         response = self.client.post("/explore", json=payload, name="/explore [POST] search")
         if response.status_code != 200:
             print(f"Explore search failed: {response.status_code}")
+
+    @task(3)
+    def search_with_advanced_filters(self):
+        payload = {
+            "query": random.choice(SEARCH_TERMS),
+            "sorting": random.choice(SORTINGS),
+            "publication_type": random.choice(PUBLICATION_TYPES),
+            **random.choice(ADVANCED_FILTERS),
+        }
+        response = self.client.post("/explore", json=payload, name="/explore [POST] advanced filters")
+        if response.status_code != 200:
+            print(f"Explore advanced search failed: {response.status_code}")
 
     @task(2)
     def search_with_empty_filters(self):

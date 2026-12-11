@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 from flask import request
@@ -68,7 +68,7 @@ class DSMetaData(db.Model):
     tags = db.Column(db.String(120))
     ds_metrics_id = db.Column(db.Integer, db.ForeignKey("ds_metrics.id"))
     ds_metrics = db.relationship("DSMetrics", uselist=False, backref="ds_meta_data", cascade="all, delete")
-    authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
+    authors = db.relationship("Author", backref="ds_meta_data", order_by=Author.id, cascade="all, delete")
 
 
 class FMMetrics(db.Model):
@@ -135,6 +135,8 @@ class BaseDataset(db.Model):
     ds_meta_data_id = db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     type = db.Column(db.String(50), nullable=False, default="uvl")
+    major_version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    minor_version = db.Column(db.Integer, nullable=False, default=0, server_default="0")
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
     items = db.relationship("BaseDatasetItem", backref="data_set", lazy=True, cascade="all, delete")
@@ -143,6 +145,10 @@ class BaseDataset(db.Model):
     feature_models = synonym("items")
 
     __mapper_args__ = {"polymorphic_on": type, "polymorphic_identity": "base"}
+
+    @property
+    def version(self) -> str:
+        return f"{self.major_version}.{self.minor_version}"
 
     def name(self):
         return self.ds_meta_data.title
@@ -215,6 +221,20 @@ class UVLDataset(BaseDataset):
 
 class MusicXMLDataset(BaseDataset):
     __mapper_args__ = {"polymorphic_identity": "musicxml"}
+
+
+class DatasetMetadataChange(db.Model):
+    __table_args__ = (
+        db.UniqueConstraint("dataset_id", "major_version", "minor_version", name="uq_dataset_metadata_change_version"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", ondelete="CASCADE"), nullable=False)
+    editor_id = db.Column(db.Integer, nullable=False)
+    changed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    major_version = db.Column(db.Integer, nullable=False)
+    minor_version = db.Column(db.Integer, nullable=False)
+    changes = db.Column(db.JSON, nullable=False)
 
 
 class BaseDatasetItem(db.Model):

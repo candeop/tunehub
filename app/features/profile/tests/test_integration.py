@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import db
+from app.features.auth.models import User
 from app.features.dataset.models import DataSet, DSMetaData, PublicationType
 from app.features.profile.repositories import UserProfileRepository
 
@@ -170,3 +171,74 @@ def test_edit_post_with_invalid_orcid_rerenders_with_error(test_app, test_client
         profile = UserProfileRepository().get_by_column("user_id", 1)[0]
         assert profile.name == "Ada"
         assert profile.orcid is None
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_change_password_requires_login(test_client, method):
+    response = test_client.open("/profile/change-password", method=method)
+
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["Location"]
+
+
+@pytest.mark.parametrize(
+    "current_password, confirmation, expected_error",
+    [
+        ("wrong-password", "new-profile-pass", "Current password is incorrect."),
+        ("profilepass", "different-password", "The new passwords must match."),
+    ],
+)
+def test_change_password_rejects_invalid_input(test_app, test_client, current_password, confirmation, expected_error):
+    email = "invalid-password-change@example.com"
+    assert signup(test_client, email=email).status_code in (302, 303)
+
+    response = test_client.post(
+        "/profile/change-password",
+        data={
+            "current_password": current_password,
+            "new_password": "new-profile-pass",
+            "confirm_password": confirmation,
+        },
+    )
+
+    assert response.status_code == 200
+    assert expected_error in response.get_data(as_text=True)
+
+    with test_app.app_context():
+        user = User.query.filter_by(email=email).one()
+        assert user.check_password("profilepass")
+
+
+def test_change_password_updates_login_credentials(test_app, test_client):
+    email = "password-change@example.com"
+    new_password = "new-profile-pass"
+    assert signup(test_client, email=email).status_code in (302, 303)
+
+    profile = test_client.get("/profile/summary")
+    assert 'href="/profile/change-password"' in profile.get_data(as_text=True)
+
+    response = test_client.post(
+        "/profile/change-password",
+        data={
+            "current_password": "profilepass",
+            "new_password": new_password,
+            "confirm_password": new_password,
+        },
+        follow_redirects=True,
+    )
+
+    assert "Password changed successfully" in response.get_data(as_text=True)
+
+    with test_app.app_context():
+        user = User.query.filter_by(email=email).one()
+        assert user.password != new_password
+        assert user.check_password(new_password)
+
+    test_client.get("/logout")
+
+    old_login = test_client.post("/login", data={"email": email, "password": "profilepass"})
+    assert old_login.status_code == 200
+
+    new_login = test_client.post("/login", data={"email": email, "password": new_password})
+    assert new_login.status_code in (302, 303)
+    assert test_client.get("/profile/summary").status_code == 200

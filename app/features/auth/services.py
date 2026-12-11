@@ -30,6 +30,34 @@ class AuthenticationService(BaseService):
 
         return False
 
+    def change_password(self, user_id: int, current_password: str, new_password: str) -> str:
+        db_session = self.repository.session
+
+        try:
+            current_session = self.get_current_session()
+
+            if current_session is None or current_session.user_id != user_id:
+                return "unauthenticated"
+
+            user = db_session.get(User, user_id, populate_existing=True, with_for_update=True)
+
+            if user is None or not user.check_password(current_password):
+                db_session.rollback()
+                return "invalid_current_password"
+
+            if new_password == current_password:
+                db_session.rollback()
+                return "same_password"
+
+            user.set_password(new_password)
+            self._mark_other_sessions_revoked(db_session, user_id, current_session.id)
+            db_session.commit()
+        except SQLAlchemyError:
+            db_session.rollback()
+            raise
+
+        return "changed"
+
     def is_email_available(self, email: str) -> bool:
         return self.repository.get_by_email(email) is None
 
@@ -345,6 +373,23 @@ class AuthenticationService(BaseService):
 
         return "revoked"
 
+    @staticmethod
+    def _mark_other_sessions_revoked(db_session, user_id: int, current_session_id: int) -> int:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        statement = (
+            update(UserSession)
+            .where(
+                UserSession.user_id == user_id,
+                UserSession.id != current_session_id,
+                UserSession.revoked_at.is_(None),
+                UserSession.expires_at > now,
+            )
+            .values(revoked_at=now)
+        )
+
+        return db_session.execute(statement).rowcount
+
     def revoke_other_sessions(self) -> int | None:
         current_session = self.get_current_session()
 
@@ -359,21 +404,8 @@ class AuthenticationService(BaseService):
 
         for attempt in range(max_attempts):
             try:
-                now = datetime.now(timezone.utc).replace(tzinfo=None)
 
-                statement = (
-                    update(UserSession)
-                    .where(
-                        UserSession.user_id == user_id,
-                        UserSession.id != current_session_id,
-                        UserSession.revoked_at.is_(None),
-                        UserSession.expires_at > now,
-                    )
-                    .values(revoked_at=now)
-                )
-
-                result = db_session.execute(statement)
-                revoked_count = result.rowcount
+                revoked_count = self._mark_other_sessions_revoked(db_session, user_id, current_session_id)
 
                 db_session.commit()
 

@@ -1,0 +1,36 @@
+{% extends "base_template.html" %}
+
+{% block title %}Active sessions{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">Active sessions</h1>
+
+    
+
+    <a href="{{ url_for('profile.my_profile') }}" class="btn btn-outline-secondary">Back to profile</a>
+
+     <div id="active-sessions" class="card shadow-sm mt-3"
+     data-list-url="{{ url_for('profile.get_sessions') }}"
+     data-revoke-url="{{ url_for('profile.revoke_session', session_id=0) }}">
+    <div class="card-body">
+        <p data-session-status role="status">Loading sessions…</p>
+
+        <div class="table-responsive" data-session-table hidden>
+            <table class="table table-hover mb-0" aria-label="Active sessions">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Device</th>
+                        <th scope="col">Browser</th>
+                        <th scope="col">IP address</th>
+                        <th scope="col">Created</th>
+                        <th scope="col">Last activity</th>
+                        <th scope="col">Expires</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

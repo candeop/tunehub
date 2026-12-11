@@ -1,12 +1,13 @@
-from flask import jsonify, redirect, render_template, request, url_for
+from flask import abort, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from flask_wtf.csrf import generate_csrf, validate_csrf
 from splent_framework.utils.form_helpers import form_error, form_success
+from sqlalchemy.exc import SQLAlchemyError
 from wtforms.validators import ValidationError
 
 from app.features.auth.services import AuthenticationService
 from app.features.profile import profile_bp
-from app.features.profile.forms import UserProfileForm
+from app.features.profile.forms import ChangePasswordForm, UserProfileForm
 from app.features.profile.services import UserProfileService
 
 authentication_service = AuthenticationService()
@@ -30,6 +31,35 @@ def edit_profile():
         return form_success("profile.edit_profile", "Profile updated successfully")
 
     return render_template("profile/edit.html", form=form)
+
+
+@profile_bp.route("/profile/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    form = ChangePasswordForm()
+    error = None
+
+    if form.validate_on_submit():
+        try:
+            result = authentication_service.change_password(
+                current_user.id,
+                form.current_password.data,
+                form.new_password.data,
+            )
+        except SQLAlchemyError:
+            current_app.logger.error("Could not save password change for user %s", current_user.id)
+            error = "Could not change your password. Please try again."
+        else:
+            if result == "changed":
+                return form_success("profile.change_password", "Password changed successfully")
+            if result == "invalid_current_password":
+                form.current_password.errors.append("Current password is incorrect.")
+            if result == "same_password":
+                form.new_password.errors.append("Choose a password different from your current one.")
+            if result == "unauthenticated":
+                abort(401)
+
+    return render_template("profile/change_password.html", form=form, error=error)
 
 
 @profile_bp.route("/profile/summary")
@@ -108,3 +138,9 @@ def revoke_other_sessions():
         ),
         200,
     )
+
+
+@profile_bp.route("/profile/sessions/manage")
+@login_required
+def manage_sessions():
+    return render_template("profile/sessions.html")

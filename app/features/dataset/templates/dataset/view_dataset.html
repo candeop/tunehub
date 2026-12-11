@@ -35,10 +35,18 @@
 
         <div class="card">
             <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between">
-                    <h1><b>{{ dataset.ds_meta_data.title }}</b></h1>
-                    <div>
-                        <span class="badge bg-secondary">{{ dataset.get_cleaned_publication_type() }}</span>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h1 class="mb-0 text-break"><b>{{ dataset.ds_meta_data.title }}</b></h1>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge rounded-pill dataset-metadata-badge">{{ dataset.get_cleaned_publication_type() }}</span>
+                        {% if dataset.ds_meta_data.dataset_doi %}
+                        <span class="badge rounded-pill dataset-metadata-badge">v{{ dataset.version }}</span>
+                        {% endif %}
+                        {% if current_user.is_authenticated and current_user.id == dataset.user_id
+                              and dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id %}
+                        <a class="btn btn-outline-primary btn-sm rounded-3"
+                           href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}">Edit metadata</a>
+                        {% endif %}
                     </div>
                 </div>
                 <p class="text-secondary">{{ dataset.created_at.strftime('%B %d, %Y at %I:%M %p') }}</p>
@@ -126,7 +134,8 @@
 
                 </div>
                 {% endif %}
-                {% if dataset.ds_meta_data.tags %}
+                {% set tags = (dataset.ds_meta_data.tags or '').split(',') | map('trim') | reject('equalto', '') | list %}
+                {% if tags %}
                 <div class="row mb-2">
 
                     <div class="col-md-4 col-12">
@@ -134,9 +143,9 @@
                             Tags
                         </span>
                     </div>
-                    <div class="col-md-8 col-12">
-                        {% for tag in dataset.ds_meta_data.tags.split(',') %}
-                        <span class="badge bg-secondary">{{ tag.strip() }}</span>
+                    <div class="col-md-8 col-12 d-flex flex-wrap align-items-center gap-1">
+                        {% for tag in tags %}
+                        <span class="badge rounded-pill dataset-metadata-badge">{{ tag }}</span>
                         {% endfor %}
                     </div>
 
@@ -148,26 +157,13 @@
             </div>
 
             {% if dataset.ds_meta_data.dataset_doi %}
-            <div class="card-body" style="padding-top: 0px">
-
-                <div id="dataset_doi_uvlhub" style="display: none">
-                    {{ dataset.get_uvlhub_doi() }}
-                </div>
-
-                <button type="button" class="btn doi_button btn-sm" onclick="copyText('dataset_doi_uvlhub')">
-                    <span class="button_doi_id">
-                        <i data-feather="clipboard" class="center-button-icon" style="cursor: pointer"></i>
-                        <b>DOI</b>
-                    </span>
-                    <span class="doi_text">
-                        {{ dataset.get_uvlhub_doi() }}
-                    </span>
+            <div class="card-body pt-0">
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-3 d-inline-flex align-items-center gap-2 text-start mw-100"
+                        onclick="copyText('dataset_doi_uvlhub')" aria-label="Copy dataset DOI link">
+                    <i data-feather="clipboard" class="flex-shrink-0" aria-hidden="true"></i>
+                    <span class="fw-semibold flex-shrink-0">DOI</span>
+                    <span class="text-break" id="dataset_doi_uvlhub">{{ dataset.get_uvlhub_doi() }}</span>
                 </button>
-                
-                <div id="dataset_doi_uvlhub" style="display: none">
-                    {{ dataset.get_uvlhub_doi() }}
-                </div>
-                
             </div>
             {% endif %}
 

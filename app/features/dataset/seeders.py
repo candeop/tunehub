@@ -34,8 +34,9 @@ class DataSetSeeder(BaseSeeder):
         if not user1 or not user2:
             raise Exception("Users not found. Please seed users first.")
 
-        # Create DSMetrics instance
-        ds_metrics = DSMetrics(number_of_models="5", number_of_features="50")
+        # Each seeded UVL dataset receives three feature models below, so the
+        # metrics have to describe that same dataset.
+        ds_metrics = DSMetrics(number_of_models="3", number_of_features="50")
         seeded_ds_metrics = self.seed([ds_metrics])[0]
 
         # Create DSMetaData instances
@@ -135,6 +136,9 @@ class DataSetSeeder(BaseSeeder):
             self.seed([uvl_file])
 
         # One MusicXML dataset with two scores, mirroring the UVL seed data.
+        # Scores are not UVL feature models, so they get their own metrics row
+        # instead of inheriting the UVL model and feature counts.
+        musicxml_metrics = self.seed([DSMetrics(number_of_models="2", number_of_features="0")])[0]
         musicxml_ds_meta = self.seed(
             [
                 DSMetaData(
@@ -145,7 +149,7 @@ class DataSetSeeder(BaseSeeder):
                     publication_doi="10.1234/musicxml",
                     dataset_doi="10.1234/musicxml",
                     tags="musicxml",
-                    ds_metrics_id=seeded_ds_metrics.id,
+                    ds_metrics_id=musicxml_metrics.id,
                 )
             ]
         )[0]

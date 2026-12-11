@@ -5,6 +5,7 @@ from typing import Optional
 from flask_login import current_user
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import desc, func
+from sqlalchemy.orm import joinedload
 
 from app.features.dataset.models import (
     Author,
@@ -83,6 +84,12 @@ class DataSetRepository(BaseRepository):
         else:
             self.session.flush()
         return instance
+
+    def get_for_metadata_edit(self, dataset_id: int, lock: bool) -> Optional[BaseDataset]:
+        query = self.model.query.filter_by(id=dataset_id)
+        if lock:
+            query = query.options(joinedload(BaseDataset.ds_meta_data).joinedload(DSMetaData.authors)).with_for_update()
+        return query.one_or_none()
 
     def get_synchronized(self, current_user_id: int) -> list[BaseDataset]:
         return (
