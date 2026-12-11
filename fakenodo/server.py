@@ -17,6 +17,8 @@ _DEPOSITIONS = re.compile(r"^/api/deposit/depositions$")
 _DEPOSITION = re.compile(r"^/api/deposit/depositions/(\d+)$")
 _FILES = re.compile(r"^/api/deposit/depositions/(\d+)/files$")
 _PUBLISH = re.compile(r"^/api/deposit/depositions/(\d+)/actions/publish$")
+_EDIT = re.compile(r"^/api/deposit/depositions/(\d+)/actions/edit$")
+_DISCARD = re.compile(r"^/api/deposit/depositions/(\d+)/actions/discard$")
 _NEW_VERSION = re.compile(r"^/api/deposit/depositions/(\d+)/actions/newversion$")
 _RECORD = re.compile(r"^/records/(\d+)$")
 _FILENAME = re.compile(rb'filename="([^"]*)"')
@@ -92,6 +94,16 @@ class FakenodoRequestHandler(BaseHTTPRequestHandler):
             match = _PUBLISH.match(path)
             if match:
                 self._send_json(202, self.store.publish_deposition(int(match.group(1))))
+                return
+
+            match = _EDIT.match(path)
+            if match:
+                self._send_json(201, self.store.edit_deposition(int(match.group(1))))
+                return
+
+            match = _DISCARD.match(path)
+            if match:
+                self._send_json(201, self.store.discard_edit(int(match.group(1))))
                 return
 
             match = _NEW_VERSION.match(path)
@@ -173,7 +185,7 @@ class FakenodoRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_record(self, deposition_id: int) -> None:
-        deposition = self.store.get_deposition(deposition_id)
+        deposition = self.store.get_deposition(deposition_id, published=True)
         metadata = deposition.get("metadata") or {}
         title = html.escape(str(metadata.get("title") or f"Deposition {deposition_id}"))
         doi = html.escape(str(deposition.get("doi") or "Not published"))

@@ -73,9 +73,27 @@ class FakenodoStore:
         with self._lock:
             return [self._snapshot(self._depositions[key]) for key in sorted(self._depositions)]
 
-    def get_deposition(self, deposition_id: int) -> dict:
+    def get_deposition(self, deposition_id: int, *, published: bool = False) -> dict:
         with self._lock:
-            return self._snapshot(self._require(deposition_id))
+            return self._snapshot(self._require(deposition_id), published=published)
+
+    def edit_deposition(self, deposition_id: int) -> dict:
+        with self._lock:
+            deposition = self._require(deposition_id)
+            if deposition["state"] != "published":
+                raise InvalidDepositionState("Only a published deposition can be edited")
+            deposition["_pending_metadata"] = copy.deepcopy(deposition["metadata"])
+            deposition["state"] = "inprogress"
+            return self._snapshot(deposition)
+
+    def discard_edit(self, deposition_id: int) -> dict:
+        with self._lock:
+            deposition = self._require(deposition_id)
+            if deposition["state"] != "inprogress":
+                raise InvalidDepositionState("The deposition has no metadata edit to discard")
+            del deposition["_pending_metadata"]
+            deposition["state"] = "published"
+            return self._snapshot(deposition)
 
     def update_metadata(self, deposition_id: int, metadata: dict) -> dict:
         """Replace the metadata in place.
@@ -85,7 +103,8 @@ class FakenodoStore:
         """
         with self._lock:
             deposition = self._require(deposition_id)
-            deposition["metadata"] = copy.deepcopy(metadata)
+            target = "_pending_metadata" if deposition["state"] == "inprogress" else "metadata"
+            deposition[target] = copy.deepcopy(metadata)
             deposition["modified"] = _now()
             return self._snapshot(deposition)
 
@@ -103,7 +122,7 @@ class FakenodoStore:
         """
         with self._lock:
             deposition = self._require(deposition_id)
-            if deposition["state"] == "published":
+            if deposition["submitted"]:
                 raise InvalidDepositionState(
                     "Cannot upload files to a published deposition; create a new version first"
                 )
@@ -130,6 +149,8 @@ class FakenodoStore:
             if deposition["state"] == "published":
                 return self._snapshot(deposition)
 
+            if deposition["state"] == "inprogress":
+                deposition["metadata"] = deposition.pop("_pending_metadata")
             if deposition["version"] == 0:
                 deposition["version"] = 1
 
@@ -182,9 +203,15 @@ class FakenodoStore:
             raise DepositionNotFound(f"Deposition {deposition_id} not found") from exc
 
     @staticmethod
-    def _snapshot(deposition: dict) -> dict:
+    def _snapshot(deposition: dict, *, published: bool = False) -> dict:
         """Return a copy with the links the Zenodo client may read."""
         snapshot = copy.deepcopy(deposition)
+        pending = snapshot.pop("_pending_metadata", None)
+        if pending is not None:
+            if published:
+                snapshot["state"] = "published"
+            else:
+                snapshot["metadata"] = pending
         deposition_id = snapshot["id"]
         snapshot["links"] = {
             "self": f"/api/deposit/depositions/{deposition_id}",
