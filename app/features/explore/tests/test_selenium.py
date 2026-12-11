@@ -309,6 +309,25 @@ def test_advanced_filters_narrow_results_and_are_shareable():
         close_driver(driver)
 
 
+def test_minimum_models_uses_the_actual_number_of_dataset_items():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        open_explore(driver, host)
+        wait_for_results(driver, SEEDED_DATASET_COUNT)
+
+        # The UVL datasets contain three models each, so four excludes them
+        # even though the stored metrics used to claim five.
+        set_form_values(driver, {"min_models": "4"}, trigger_id="min_models")
+        wait_for_results(driver, 0)
+
+        set_form_values(driver, {"min_models": "3"}, trigger_id="min_models")
+        cards = wait_for_results(driver, SEEDED_DATASET_COUNT - 1)
+        assert card_titles(cards) == SEEDED_DATASET_TITLES - {"Sample MusicXML dataset"}
+    finally:
+        close_driver(driver)
+
+
 def test_clear_filters_resets_advanced_fields_and_url():
     driver = initialize_driver()
     try:

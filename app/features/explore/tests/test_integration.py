@@ -33,12 +33,14 @@ def _make_dataset(
     affiliation="Some University",
     orcid=None,
     models="5",
+    metrics_models=None,
     features="50",
     with_metrics=True,
 ):
     metrics_id = None
     if with_metrics:
-        metrics = DSMetrics(number_of_models=str(models), number_of_features=str(features))
+        stored_models = models if metrics_models is None else metrics_models
+        metrics = DSMetrics(number_of_models=str(stored_models), number_of_features=str(features))
         db.session.add(metrics)
         db.session.flush()
         metrics_id = metrics.id
@@ -62,16 +64,21 @@ def _make_dataset(
         )
     )
     dataset = DataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
-    fm_meta_data = FMMetaData(
-        uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
-        title=title,
-        description=description,
-        publication_type=publication_type,
-        tags=tags,
-    )
-    db.session.add_all([dataset, fm_meta_data])
+    db.session.add(dataset)
     db.session.flush()
-    db.session.add(FeatureModel(data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id))
+
+    slug = title.lower().replace(" ", "_")
+    for index in range(int(models)):
+        fm_meta_data = FMMetaData(
+            uvl_filename=f"{slug}_{index + 1}.uvl",
+            title=title,
+            description=description,
+            publication_type=publication_type,
+            tags=tags,
+        )
+        db.session.add(fm_meta_data)
+        db.session.flush()
+        db.session.add(FeatureModel(data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id))
     db.session.commit()
     return dataset
 
@@ -208,6 +215,26 @@ def test_search_honours_author_date_and_metric_filters(test_app, test_client):
         },
     )
     assert [dataset["title"] for dataset in response.get_json()] == ["Smart Home"]
+
+
+def test_search_counts_real_items_for_model_filters(test_app, test_client):
+    with test_app.app_context():
+        _make_dataset(
+            "Mismatch",
+            "mismatch",
+            "Mismatch Author",
+            "mismatch",
+            datetime(2024, 1, 1),
+            PublicationType.JOURNAL_ARTICLE,
+            models="3",
+            metrics_models="99",
+        )
+
+    too_many = test_client.post("/explore", json={"query": "mismatch", "min_models": 4})
+    assert too_many.get_json() == []
+
+    matches = test_client.post("/explore", json={"query": "mismatch", "min_models": 3})
+    assert [dataset["title"] for dataset in matches.get_json()] == ["Mismatch"]
 
 
 def test_invalid_advanced_filters_are_ignored(test_app, test_client):

@@ -36,11 +36,13 @@ def _make_dataset(
     with_feature_model=True,
     with_metrics=True,
     models="5",
+    metrics_models=None,
     features="50",
 ):
     metrics_id = None
     if with_metrics:
-        metrics = DSMetrics(number_of_models=str(models), number_of_features=str(features))
+        stored_models = models if metrics_models is None else metrics_models
+        metrics = DSMetrics(number_of_models=str(stored_models), number_of_features=str(features))
         db.session.add(metrics)
         db.session.flush()
         metrics_id = metrics.id
@@ -71,16 +73,18 @@ def _make_dataset(
     db.session.add(dataset)
     db.session.flush()
     if with_feature_model:
-        fm_meta_data = FMMetaData(
-            uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
-            title=title,
-            description=description,
-            publication_type=publication_type,
-            tags=tags,
-        )
-        db.session.add(fm_meta_data)
-        db.session.flush()
-        db.session.add(FeatureModel(data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id))
+        slug = title.lower().replace(" ", "_")
+        for index in range(int(models)):
+            fm_meta_data = FMMetaData(
+                uvl_filename=f"{slug}_{index + 1}.uvl",
+                title=title,
+                description=description,
+                publication_type=publication_type,
+                tags=tags,
+            )
+            db.session.add(fm_meta_data)
+            db.session.flush()
+            db.session.add(FeatureModel(data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id))
     db.session.commit()
     return dataset
 
@@ -305,21 +309,32 @@ def test_metrics_filter_by_minimum_and_maximum(test_app, clean_database):
         assert _titles(repository.filter("", max_features=50)) == ["Car Configurator"]
 
 
-def test_metric_filters_compare_numerically(test_app, clean_database):
+def test_model_filters_compare_item_counts_numerically(test_app, clean_database):
     with test_app.app_context():
         _seed_corpus()
         repository = ExploreRepository()
-        # Lexicographic comparison would drop both "10" and "20" against "6".
+        # The corpus has 10, 5 and 20 items; a numeric comparison keeps the
+        # datasets with 10 and 20 items.
         assert _titles(repository.filter("", min_models=6)) == ["Home Banking", "Smart Home"]
 
 
-def test_metric_filters_exclude_datasets_without_metrics(test_app, clean_database):
+def test_model_filters_use_the_dataset_items_not_the_stored_metrics(test_app, clean_database):
+    with test_app.app_context():
+        _make_dataset(title="Mismatch Low", description="mismatch", models="3", metrics_models="99")
+        _make_dataset(title="Mismatch High", description="mismatch", models="10", metrics_models="1")
+        repository = ExploreRepository()
+        assert _titles(repository.filter("mismatch", min_models=4)) == ["Mismatch High"]
+        assert _titles(repository.filter("mismatch", max_models=3)) == ["Mismatch Low"]
+
+
+def test_model_filters_work_without_metrics_but_feature_filters_need_them(test_app, clean_database):
     with test_app.app_context():
         _seed_corpus()
-        _make_dataset(title="No Metrics", with_metrics=False)
+        _make_dataset(title="No Metrics", models="2", with_metrics=False)
         repository = ExploreRepository()
         assert "No Metrics" in _titles(repository.filter(""))
-        assert "No Metrics" not in _titles(repository.filter("", min_models=0))
+        assert "No Metrics" in _titles(repository.filter("", min_models=2))
+        assert "No Metrics" not in _titles(repository.filter("", min_features=0))
 
 
 def test_invalid_metric_filters_are_ignored(test_app, clean_database):

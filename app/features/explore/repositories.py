@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import Integer, String, cast, or_
+from sqlalchemy import Integer, String, cast, func, or_
 
 from app.features.dataset.models import (
     Author,
@@ -41,9 +41,9 @@ class ExploreRepository(BaseRepository):
 
         Filter categories combine with AND. Words inside ``query`` and the
         values inside ``tags`` combine with OR. Dates are inclusive at both
-        ends. Metric ranges use the numeric value stored in ``DSMetrics``;
-        datasets without metrics are excluded only when a metric range is
-        actually requested.
+        ends. Model ranges count the dataset items, so they always agree with
+        the models listed on the dataset page. Feature ranges use the numeric
+        value stored in ``DSMetrics`` because features are not stored per item.
         """
         # Normalize and remove unwanted characters
         normalized_query = unidecode.unidecode(query).lower()
@@ -113,22 +113,30 @@ class ExploreRepository(BaseRepository):
         minimum_features = parse_optional_int(min_features)
         maximum_features = parse_optional_int(max_features)
 
-        if any(value is not None for value in (minimum_models, maximum_models, minimum_features, maximum_features)):
+        if minimum_models is not None or maximum_models is not None:
+            item_counts = (
+                BaseDatasetItem.query.with_entities(
+                    BaseDatasetItem.data_set_id.label("data_set_id"),
+                    func.count(BaseDatasetItem.id).label("item_count"),
+                )
+                .group_by(BaseDatasetItem.data_set_id)
+                .subquery()
+            )
+            datasets = datasets.join(item_counts, item_counts.c.data_set_id == self.model.id)
+
+            if minimum_models is not None:
+                datasets = datasets.filter(item_counts.c.item_count >= minimum_models)
+            if maximum_models is not None:
+                datasets = datasets.filter(item_counts.c.item_count <= maximum_models)
+
+        if minimum_features is not None or maximum_features is not None:
             datasets = datasets.join(DSMetrics, DSMetaData.ds_metrics_id == DSMetrics.id)
+            datasets = datasets.filter(DSMetrics.number_of_features.isnot(None), DSMetrics.number_of_features != "")
 
-            if minimum_models is not None or maximum_models is not None:
-                datasets = datasets.filter(DSMetrics.number_of_models.isnot(None), DSMetrics.number_of_models != "")
-                if minimum_models is not None:
-                    datasets = datasets.filter(cast(DSMetrics.number_of_models, Integer) >= minimum_models)
-                if maximum_models is not None:
-                    datasets = datasets.filter(cast(DSMetrics.number_of_models, Integer) <= maximum_models)
-
-            if minimum_features is not None or maximum_features is not None:
-                datasets = datasets.filter(DSMetrics.number_of_features.isnot(None), DSMetrics.number_of_features != "")
-                if minimum_features is not None:
-                    datasets = datasets.filter(cast(DSMetrics.number_of_features, Integer) >= minimum_features)
-                if maximum_features is not None:
-                    datasets = datasets.filter(cast(DSMetrics.number_of_features, Integer) <= maximum_features)
+            if minimum_features is not None:
+                datasets = datasets.filter(cast(DSMetrics.number_of_features, Integer) >= minimum_features)
+            if maximum_features is not None:
+                datasets = datasets.filter(cast(DSMetrics.number_of_features, Integer) <= maximum_features)
 
         # Order by created_at
         if sorting == "oldest":
