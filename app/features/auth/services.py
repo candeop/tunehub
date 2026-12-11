@@ -30,6 +30,28 @@ class AuthenticationService(BaseService):
 
         return False
 
+    def change_password(self, user_id: int, current_password: str, new_password: str) -> str:
+        db_session = self.repository.session
+
+        try:
+            user = db_session.get(User, user_id, populate_existing=True, with_for_update=True)
+
+            if user is None or not user.check_password(current_password):
+                db_session.rollback()
+                return "invalid_current_password"
+
+            if new_password == current_password:
+                db_session.rollback()
+                return "same_password"
+
+            user.set_password(new_password)
+            db_session.commit()
+        except SQLAlchemyError:
+            db_session.rollback()
+            raise
+
+        return "changed"
+
     def is_email_available(self, email: str) -> bool:
         return self.repository.get_by_email(email) is None
 
