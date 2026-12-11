@@ -108,3 +108,9 @@ def revoke_other_sessions():
         ),
         200,
     )
+
+
+@profile_bp.route("/profile/sessions/manage")
+@login_required
+def manage_sessions():
+    return render_template("profile/sessions.html")
