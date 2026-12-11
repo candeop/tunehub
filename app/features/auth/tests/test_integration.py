@@ -677,6 +677,56 @@ def test_revoke_other_sessions_endpoint(test_app, session_clients):
     assert response.get_json()["revoked_count"] == 0
 
 
+@pytest.mark.parametrize(
+    "current_password, remember_only",
+    [
+        ("testpass", False),
+        ("testpass", True),
+        ("incorrect", False),
+    ],
+)
+def test_change_password_revokes_other_sessions(test_app, session_clients, current_password, remember_only):
+    current_client, other_client, foreign_client = session_clients
+    current_id = _get_current_session_id(test_app, current_client)
+    other_id = _get_current_session_id(test_app, other_client)
+
+    if remember_only:
+        remember_cookie = test_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+        assert other_client.get_cookie(remember_cookie) is not None
+        other_client.delete_cookie(test_app.config["SESSION_COOKIE_NAME"])
+
+    response = _session_request(
+        test_app,
+        current_client,
+        "POST",
+        "/profile/change-password",
+        data={
+            "current_password": current_password,
+            "new_password": "updated-testpass",
+            "confirm_password": "updated-testpass",
+        },
+        follow_redirects=True,
+    )
+
+    sessions = _get_sessions(test_app, current_client)["sessions"]
+    remaining_ids = {item["id"] for item in sessions}
+    other_profile = _session_request(test_app, other_client, "GET", "/profile/summary")
+
+    if current_password == "testpass":
+        assert "Password changed successfully" in response.get_data(as_text=True)
+        assert remaining_ids == {current_id}
+        assert sessions[0]["is_current"] is True
+        assert other_profile.status_code in (302, 303)
+        assert "/login" in other_profile.headers["Location"]
+    else:
+        assert "Current password is incorrect." in response.get_data(as_text=True)
+        assert remaining_ids == {current_id, other_id}
+        assert other_profile.status_code == 200
+
+    assert _session_request(test_app, current_client, "GET", "/profile/summary").status_code == 200
+    assert _session_request(test_app, foreign_client, "GET", "/profile/summary").status_code == 200
+
+
 @pytest.mark.parametrize("endpoint", ["single", "all"])
 @pytest.mark.parametrize("csrf_token", [None, "invalid-token"])
 def test_session_revocation_requires_csrf(test_app, session_clients, endpoint, csrf_token):
