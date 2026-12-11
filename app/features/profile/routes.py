@@ -1,4 +1,4 @@
-from flask import current_app, jsonify, redirect, render_template, request, url_for
+from flask import abort, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from flask_wtf.csrf import generate_csrf, validate_csrf
 from splent_framework.utils.form_helpers import form_error, form_success
@@ -56,6 +56,8 @@ def change_password():
                 form.current_password.errors.append("Current password is incorrect.")
             if result == "same_password":
                 form.new_password.errors.append("Choose a password different from your current one.")
+            if result == "unauthenticated":
+                abort(401)
 
     return render_template("profile/change_password.html", form=form, error=error)
 
