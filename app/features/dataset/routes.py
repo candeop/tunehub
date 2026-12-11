@@ -14,7 +14,7 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetForm
+from app.features.dataset.forms import DataSetForm, DataSetMetadataForm, MetadataAuthorForm
 from app.features.dataset.services import (
     DataSetService,
     DOIMappingService,
@@ -22,6 +22,7 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
+from app.features.zenodo.services import ZenodoMetadataError
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +121,48 @@ def subdomain_index(doi):
     resp.set_cookie("view_cookie", user_cookie, max_age=60 * 60 * 24 * 365 * 2)
 
     return resp
+
+
+@dataset_bp.route("/dataset/<int:dataset_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_dataset(dataset_id):
+    dataset = dataset_service.get_for_metadata_edit(dataset_id, lock=request.method == "POST")
+    if not dataset or not (dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id):
+        abort(404)
+    if dataset.user_id != current_user.id:
+        abort(403)
+
+    error = None
+    status = 200
+    if request.method == "GET":
+        form = DataSetMetadataForm(data={**dataset_service.editable_metadata(dataset), "version": dataset.version})
+    else:
+        form = DataSetMetadataForm()
+        if request.files:
+            error, status = "Upload files through the dataset publication workflow.", 400
+        elif not form.validate_on_submit():
+            status = 400
+        elif form.version.data != dataset.version:
+            error, status = "This dataset has changed. Reopen the edit page to load the latest version.", 409
+        else:
+            try:
+                dataset_service.edit_metadata(dataset, current_user.id, form.get_metadata())
+            except ZenodoMetadataError as exc:
+                logger.warning("Metadata edit failed for dataset %s: %s", dataset_id, exc)
+                error, status = "Zenodo could not confirm the update. Please try saving again.", 502
+            else:
+                return redirect(url_for("dataset.subdomain_index", doi=dataset.ds_meta_data.dataset_doi), code=303)
+
+    return (
+        render_template(
+            "dataset/edit_dataset.html",
+            dataset=dataset,
+            form=form,
+            author_template=MetadataAuthorForm(prefix="authors-__index__-"),
+            error=error,
+        ),
+        status,
+    )
 
 
 @dataset_bp.route("/dataset/unsynchronized/<int:dataset_id>/", methods=["GET"])

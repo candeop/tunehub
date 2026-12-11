@@ -1,5 +1,6 @@
 import logging
 import os
+from html import escape
 from io import BytesIO
 
 import requests
@@ -16,6 +17,18 @@ from app.storage import dataset_folder
 logger = logging.getLogger(__name__)
 
 load_dotenv()
+
+
+class ZenodoMetadataError(Exception):
+    """The published deposition could not be updated."""
+
+
+def _identifier_key(value: str) -> str:
+    value = value.strip().casefold()
+    for prefix in ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/"):
+        if value.startswith(prefix):
+            return value.removeprefix(prefix)
+    return value
 
 
 class ZenodoService(BaseService):
@@ -166,6 +179,79 @@ class ZenodoService(BaseService):
             error_message = f"Failed to create deposition. Error details: {response.json()}"
             raise Exception(error_message)
         return response.json()
+
+    def edit_published_metadata(self, dataset: BaseDataset, changes: dict) -> None:
+        metadata = dataset.ds_meta_data
+        url = f"{self.ZENODO_API_URL.rstrip('/')}/{metadata.deposition_id}"
+        options = {"params": self.params, "headers": self.headers, "timeout": 10}
+        opened_edit = False
+        try:
+            response = requests.get(url, **options)
+            response.raise_for_status()
+            deposition = response.json()
+            if deposition["state"] != "inprogress":
+                if deposition.get("doi") != metadata.dataset_doi:
+                    raise ZenodoMetadataError("The deposition DOI does not match the dataset")
+                response = requests.post(f"{url}/actions/edit", **options)
+                response.raise_for_status()
+                opened_edit = True
+                deposition = response.json()
+            else:
+                remote_doi = deposition.get("doi") or deposition["metadata"].get("doi")
+                if remote_doi != metadata.dataset_doi:
+                    raise ZenodoMetadataError("The open edit could not be matched to the dataset DOI")
+
+            editable = deposition["metadata"]
+            editable.pop("prereserve_doi", None)
+            editable["version"] = dataset.version
+            if "title" in changes:
+                editable["title"] = metadata.title
+            if "description" in changes:
+                editable["description"] = escape(metadata.description)
+            if "authors" in changes:
+                editable["creators"] = [
+                    {field: value for field, value in author.to_dict().items() if value} for author in metadata.authors
+                ]
+            if "tags" in changes:
+                tags = [tag.strip() for tag in (metadata.tags or "").split(",") if tag.strip()]
+                editable["keywords"] = list(
+                    dict.fromkeys(tags + ["uvlhub"] + ([] if dataset.type == "uvl" else [dataset.type]))
+                )
+            if "publication_type" in changes:
+                publication_type = metadata.publication_type.value
+                if publication_type == "none":
+                    editable["upload_type"] = "dataset"
+                    editable.pop("publication_type", None)
+                else:
+                    editable.update(upload_type="publication", publication_type=publication_type)
+            if "publication_doi" in changes:
+                previous = changes["publication_doi"]["old"]
+                identifiers = {_identifier_key(value) for value in (previous, metadata.publication_doi) if value}
+                related = [
+                    entry
+                    for entry in editable.get("related_identifiers", [])
+                    if entry["relation"] != "isSupplementTo" or _identifier_key(entry["identifier"]) not in identifiers
+                ]
+                if metadata.publication_doi:
+                    related.append({"identifier": metadata.publication_doi, "relation": "isSupplementTo"})
+                editable["related_identifiers"] = related
+
+            response = requests.put(url, json={"metadata": editable}, **options)
+            response.raise_for_status()
+            response = requests.post(f"{url}/actions/publish", **options)
+            response.raise_for_status()
+            if response.json().get("doi") != metadata.dataset_doi:
+                raise ZenodoMetadataError("The DOI returned after publishing does not match the dataset")
+        except (requests.RequestException, KeyError, TypeError, ValueError) as error:
+            if opened_edit:
+                # The remote record may already be published if the response was lost.
+                # Zenodo accepts discard only while a metadata draft is open.
+                try:
+                    discarded = requests.post(f"{url}/actions/discard", **options)
+                    discarded.raise_for_status()
+                except requests.RequestException:
+                    logger.warning("Zenodo did not confirm discard for deposition %s", metadata.deposition_id)
+            raise ZenodoMetadataError("Zenodo could not confirm the metadata update") from error
 
     def upload_file(self, dataset: BaseDataset, deposition_id: int, item: BaseDatasetItem, user=None) -> dict:
         """

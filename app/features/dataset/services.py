@@ -9,7 +9,14 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, PublicationType
+from app.features.dataset.models import (
+    Author,
+    BaseDataset,
+    DatasetMetadataChange,
+    DSMetaData,
+    DSViewRecord,
+    PublicationType,
+)
 from app.features.dataset.registry import dataset_type_registry
 from app.features.dataset.repositories import (
     AuthorRepository,
@@ -55,6 +62,65 @@ class DataSetService(BaseService):
         # Backwards-compatible aliases for the UVL-only names.
         self.feature_model_repository = self.item_repository
         self.fmmetadata_repository = self.item_metadata_repository
+
+    def get_for_metadata_edit(self, dataset_id: int, lock: bool = False) -> BaseDataset | None:
+        return self.repository.get_for_metadata_edit(dataset_id, lock)
+
+    @staticmethod
+    def editable_metadata(dataset: BaseDataset) -> dict:
+        metadata = dataset.ds_meta_data
+        return {
+            "title": metadata.title,
+            "description": metadata.description.replace("\r\n", "\n"),
+            "publication_type": metadata.publication_type.value,
+            "publication_doi": metadata.publication_doi or None,
+            "tags": metadata.tags or None,
+            "authors": [
+                {"name": author.name, "affiliation": author.affiliation or None, "orcid": author.orcid or None}
+                for author in metadata.authors
+            ],
+        }
+
+    def edit_metadata(self, dataset: BaseDataset, editor_id: int, submitted: dict) -> bool:
+        from app.features.zenodo.services import ZenodoService
+
+        previous = self.editable_metadata(dataset)
+        changes = {
+            field: {"old": old, "new": submitted[field]} for field, old in previous.items() if old != submitted[field]
+        }
+        if not changes:
+            return False
+
+        session = self.repository.session
+        metadata = dataset.ds_meta_data
+        try:
+            for field in changes:
+                if field == "authors":
+                    for author in metadata.authors:
+                        session.delete(author)
+                    metadata.authors = [Author(**values) for values in submitted["authors"]]
+                elif field == "publication_type":
+                    metadata.publication_type = PublicationType(submitted[field])
+                else:
+                    setattr(metadata, field, submitted[field])
+
+            dataset.minor_version += 1
+            session.add(
+                DatasetMetadataChange(
+                    dataset_id=dataset.id,
+                    editor_id=editor_id,
+                    major_version=dataset.major_version,
+                    minor_version=dataset.minor_version,
+                    changes=changes,
+                )
+            )
+            session.flush()
+            ZenodoService().edit_published_metadata(dataset, changes)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        return True
 
     def move_dataset_items(self, dataset: BaseDataset):
         current_user = AuthenticationService().get_authenticated_user()

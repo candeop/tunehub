@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
-from wtforms import FieldList, FormField, SelectField, StringField, SubmitField, TextAreaField
-from wtforms.validators import URL, DataRequired, Optional
+from wtforms import FieldList, FormField, HiddenField, SelectField, StringField, SubmitField, TextAreaField
+from wtforms.validators import URL, DataRequired, InputRequired, Length, Optional, Regexp
 
 from app.features.dataset.models import PublicationType
 from app.features.dataset.registry import dataset_type_registry
@@ -181,6 +181,57 @@ class DataSetForm(FlaskForm):
         if dataset_type == "musicxml":
             return list(getattr(self, "musicxml_scores", []))
         return list(self.feature_models)
+
+
+def strip_text(value):
+    return value.strip() if value is not None else None
+
+
+class MetadataAuthorForm(AuthorForm):
+    name = StringField("Name", validators=[DataRequired(), Length(max=120)], filters=[strip_text])
+    affiliation = StringField("Affiliation", validators=[Length(max=120)], filters=[strip_text])
+    orcid = StringField("ORCID", validators=[Length(max=120)], filters=[strip_text])
+
+
+class DataSetMetadataForm(FlaskForm):
+    version = HiddenField(validators=[InputRequired(), Length(max=24)])
+    title = StringField("Title", validators=[DataRequired(), Length(max=120)], filters=[strip_text])
+    description = TextAreaField("Description", validators=[DataRequired()], filters=[strip_text])
+    publication_type = SelectField(
+        "Publication type",
+        choices=[(pt.value, pt.name.replace("_", " ").title()) for pt in PublicationType],
+        validators=[DataRequired()],
+    )
+    publication_doi = StringField(
+        "Publication DOI",
+        validators=[
+            Optional(),
+            Length(max=120),
+            URL(),
+            Regexp(r"(?i)^https?://", message="Enter an HTTP or HTTPS URL."),
+        ],
+        filters=[strip_text],
+    )
+    tags = StringField("Tags (separated by commas)", validators=[Length(max=120)], filters=[strip_text])
+    authors = FieldList(FormField(MetadataAuthorForm))
+    submit = SubmitField("Save changes")
+
+    def get_metadata(self):
+        return {
+            "title": self.title.data,
+            "description": self.description.data.replace("\r\n", "\n"),
+            "publication_type": self.publication_type.data,
+            "publication_doi": self.publication_doi.data or None,
+            "tags": self.tags.data or None,
+            "authors": [
+                {
+                    "name": author["name"].data,
+                    "affiliation": author.affiliation.data or None,
+                    "orcid": author.orcid.data or None,
+                }
+                for author in self.authors
+            ],
+        }
 
 
 dataset_type_registry.configure("uvl", form_class=FeatureModelForm)

@@ -1,0 +1,84 @@
+{% extends "base_template.html" %}
+
+{% block title %}Edit dataset metadata{% endblock %}
+
+{% macro render_field(field, css_class="form-control") %}
+    <div class="mb-3">
+        {{ field.label(class_="form-label") }}
+        {{ field(class_=css_class + (" is-invalid" if field.errors else "")) }}
+        {% for message in field.errors %}
+            <div class="invalid-feedback">{{ message }}</div>
+        {% endfor %}
+    </div>
+{% endmacro %}
+
+{% macro author_row(author) %}
+    <div class="row align-items-start border-bottom mb-3" data-author>
+        <div class="col-md">{{ render_field(author['name']) }}</div>
+        <div class="col-md">{{ render_field(author.affiliation) }}</div>
+        <div class="col-md">{{ render_field(author.orcid) }}</div>
+        <div class="col-md-auto mb-3">
+            <button type="button" class="btn btn-outline-secondary" data-remove-author>Remove author</button>
+        </div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+<div class="card">
+    <div class="card-body">
+        <h1>Edit dataset metadata</h1>
+        <p>{{ dataset.ds_meta_data.title }} ? v{{ dataset.version }} ? {{ dataset.ds_meta_data.dataset_doi }}</p>
+        {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
+        {% for message in form.errors.get("csrf_token", []) + form.errors.get("version", []) %}
+            <div class="alert alert-danger" role="alert">{{ message }}</div>
+        {% endfor %}
+        <form method="post">
+            {{ form.hidden_tag() }}
+            {{ render_field(form.title) }}
+            {{ render_field(form.description) }}
+            {{ render_field(form.tags) }}
+            <fieldset class="mb-4">
+                <legend class="h4">Related publication</legend>
+                {{ render_field(form.publication_type, "form-select") }}
+                {{ render_field(form.publication_doi) }}
+            </fieldset>
+            <fieldset class="mb-4">
+                <legend class="h4">Authors</legend>
+                <div id="dataset-authors" data-next-index="{{ form.authors.last_index + 1 }}">
+                    {% for author in form.authors %}
+                        {{ author_row(author) }}
+                    {% endfor %}
+                </div>
+                <template id="dataset-author-template">{{ author_row(author_template) }}</template>
+                <button type="button" class="btn btn-outline-primary" id="add-dataset-author">Add author</button>
+            </fieldset>
+            {{ form.submit(class_="btn btn-primary") }}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('dataset.subdomain_index', doi=dataset.ds_meta_data.dataset_doi) }}">Cancel</a>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const datasetAuthors = document.getElementById("dataset-authors");
+    const authorTemplate = document.getElementById("dataset-author-template");
+    let nextAuthorIndex = Number(datasetAuthors.dataset.nextIndex);
+
+    document.getElementById("add-dataset-author").addEventListener("click", () => {
+        datasetAuthors.insertAdjacentHTML("beforeend", authorTemplate.innerHTML.replaceAll("__index__", nextAuthorIndex));
+        nextAuthorIndex += 1;
+        datasetAuthors.lastElementChild.querySelector("input").focus();
+    });
+
+    datasetAuthors.addEventListener("click", (event) => {
+        const remove = event.target.closest("[data-remove-author]");
+        if (remove) {
+            remove.closest("[data-author]").remove();
+        }
+    });
+</script>
+{% endblock %}
