@@ -109,3 +109,12 @@ def test_filter_forwards_publication_type_to_the_repository(test_app, clean_data
     with test_app.app_context():
         _seed_corpus()
         assert _titles(ExploreService().filter(publication_type="book")) == ["Car Configurator"]
+
+
+def test_filter_forwards_advanced_filters_to_the_repository(test_app, clean_database):
+    with test_app.app_context():
+        _seed_corpus()
+        service = ExploreService()
+        assert _titles(service.filter(author="Alice")) == ["Smart Home"]
+        assert _titles(service.filter(tags="finance")) == ["Home Banking"]
+        assert _titles(service.filter(date_from="2024-02-15")) == ["Home Banking"]
